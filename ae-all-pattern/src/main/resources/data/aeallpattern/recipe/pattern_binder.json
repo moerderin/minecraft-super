@@ -1,0 +1,24 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "category": "tools",
+  "key": {
+    "P": {
+      "item": "ae2:blank_pattern"
+    },
+    "F": {
+      "item": "ae2:fluix_crystal"
+    },
+    "S": {
+      "item": "minecraft:stick"
+    }
+  },
+  "pattern": [
+    " P ",
+    " F ",
+    " S "
+  ],
+  "result": {
+    "count": 1,
+    "id": "aeallpattern:pattern_binder"
+  }
+}
