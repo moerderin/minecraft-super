@@ -1,0 +1,92 @@
+# AE2 Crafting Status UI
+
+This client-only Forge mod replaces Applied Energistics 2's **Crafting Status** screen. It is the screen you get from a terminal's Crafting Status button, from wireless terminals, and from right-clicking a crafting CPU. The new screen is bigger, rows keep their order, and it helps you find the crafts that are stuck.
+
+The server does not need this mod. It reuses AE2's own menu and network packets, so it works on any server running the same AE2 version.
+
+Built for the Project Infinity pack: Minecraft 1.20.1, Forge 47.4.x, AE2 15.4.11.
+
+## Features
+
+- **Large, resizable layout.** CPUs are on the left and the selected CPU's job is on the right.
+  - Filter CPUs to All, Busy or Idle.
+  - Each CPU shows its size, co-processors, current job, progress and elapsed time.
+- **Stable order.** CPUs and rows stay in AE2's order (order of first appearance) and never move while a job runs.
+  - New rows are added at the bottom.
+  - Click a column header to sort once by that column.
+- **Job header.** Shows the job's output, a progress bar, elapsed time and an ETA based on the rate so far.
+  - Cancel asks for confirmation first.
+  - **AE2 screen** opens the original AE2 screen, so other addons' buttons stay reachable.
+  - **Terminal** goes back to the terminal.
+- **Job table.** Columns are Crafting (out in a machine), Scheduled (still to push) and Stored (already in the CPU).
+  - The search box filters as you type, and you can hide finished rows.
+  - Click a row to look up its recipe in JEI.
+  - Hold Shift while hovering a row to see its details: exact amounts, status explanation and when it last changed.
+  - Scroll with the mouse wheel, or drag the scrollbar on the right edge. Clicking the scrollbar track jumps to that spot.
+- **Stall timers.** The Changed column shows how long ago each row's numbers last changed. It turns red once a row has stopped moving.
+  - The status word tells you what kind of stop it is:
+    - **Moving**: the numbers are changing.
+    - **Trickling**: changes come in short bursts with long gaps.
+    - **Out in machine, no return**: items were sent to a machine and nothing has come back.
+    - **Waiting to push**: items are scheduled, but none are being sent.
+    - **In stock**: the item is already in the CPU and nothing is left to craft.
+    - **Watching**: the row is new, or hasn't been watched for 60 seconds yet.
+  - A banner appears when nothing in the whole job has changed for a while.
+- **Locate (L or right-click).** Highlights the machine that the item's pattern provider pushes into, in the world.
+  - If the machine is within reach, its screen opens too. This needs an empty hotbar slot, and your held item is put back afterwards.
+  - Locate needs [ExtendedAE Plus](https://www.curseforge.com/minecraft/mc-mods/extendedae-plus) on the server. It uses the first matching provider, which isn't necessarily the one AE2 used.
+- **Update banner.** The first time you open the screen in a game session, the mod asks GitHub for the latest release. If it is newer than yours, a blue banner appears across the top of the screen.
+  - Click the banner to open the download page. Click its **x** to hide it until you restart the game.
+  - If GitHub can't be reached, nothing is shown.
+
+### Limits (client-only)
+
+- AE2 tells the client how old a job is, but not when each row last changed. So "Changed" times start when you first open the screen in a game session and show as "≥ N".
+- Timers carry across closing and reopening the screen, and across switching CPUs. They do not survive restarting the game.
+- Real machine progress and provider state are only known to the server, so the screen does not show them.
+
+## Install
+
+Download the jar from the [latest release](https://github.com/moerderin/ae2-status-ui/releases/latest) and put it in your client's `mods` folder. When updating, delete the old `ae2statusui-*.jar` first, because the file name includes the version.
+
+It needs AE2. JEI and ExtendedAE Plus are optional.
+
+## Build
+
+The build needs JDK 17. If only a newer JDK is installed, the foojay resolver downloads JDK 17 automatically.
+
+```
+./gradlew build
+```
+
+This compiles the mod and runs the unit tests, which cover the screen logic but not the game itself. The jar ends up in `build/libs/`.
+
+No local setup is needed. Every dependency is downloaded and pinned to an exact file:
+
+- ExtendedAE Plus 1.6.3 comes from Modrinth Maven, by version ID.
+- ExtendedAE 1.4.21 comes from CurseMaven, by CurseForge file ID, because it isn't on Modrinth.
+
+## How changes flow: dev → PR → main → release
+
+- **`dev`** is the default branch, and all work lands there. Push to it directly, or open a pull request into it from a feature branch.
+- **`main`** only holds released code. It's protected:
+  - changes arrive only through a pull request from `dev`;
+  - the `build` check must pass first;
+  - force-pushes and deletion are blocked.
+
+  No review is required, so a green build is enough to merge.
+- **CI** (`.github/workflows/build.yml`) builds and tests every push and pull request to `dev` or `main`. The jar is attached to each run as a downloadable artifact.
+- **Release** (`.github/workflows/release.yml`) runs when something is merged into `main`. If `mod_version` in `gradle.properties` has no `v<mod_version>` tag yet, it builds the jar, creates the tag, and publishes a GitHub release with the jar attached. If the version was already released, it does nothing.
+  It also does nothing when the mod's code (`src/main`) hasn't changed since the last release. So merges that only touch docs, CI or the build never make players update; the bumped version goes out with the next merge that changes the mod.
+
+To ship a new version:
+
+1. Bump `mod_version` in `gradle.properties` on `dev`. Use semver, e.g. `0.2.1`. A version with a `-` suffix, such as `0.3.0-beta.1`, is published as a pre-release. Pre-releases don't trigger the update banner.
+2. Open a pull request from `dev` into `main` and wait for the green `build` check.
+3. Merge it with a merge commit. Squash and rebase merges are turned off so that `dev` and `main` keep a shared history.
+
+The release appears a few minutes later. Players on an older version see the update banner the next time they open the Crafting Status screen. The banner only appears once a player has 0.2.0 or later installed.
+
+## License
+
+MIT

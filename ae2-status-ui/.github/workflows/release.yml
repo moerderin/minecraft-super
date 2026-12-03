@@ -1,0 +1,64 @@
+name: release
+
+# Merging into main is releasing: if main's mod_version has no tag v<mod_version> yet AND the mod's
+# code (src/main) changed since the last release, build it, create the tag and a GitHub release with
+# the jar. Players on an older version then see the update banner. Bump mod_version in
+# gradle.properties in the dev -> main pull request. Merges that only touch docs, CI or the build
+# are not released, so players are never asked to update for nothing.
+on:
+  push:
+    branches: [main]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - name: Decide whether to release
+        id: ver
+        run: |
+          v=$(sed -n 's/^mod_version=//p' gradle.properties | tr -d '\r[:space:]')
+          if [ -z "$v" ]; then echo "mod_version not found in gradle.properties"; exit 1; fi
+          echo "version=$v" >> "$GITHUB_OUTPUT"
+          if git rev-parse -q --verify "refs/tags/v$v" >/dev/null; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::v$v is already released; bump mod_version to publish a new release."
+            exit 0
+          fi
+          last=$(git tag --list 'v*' --sort=-v:refname | head -n1)
+          if [ -n "$last" ] && git diff --quiet "$last" HEAD -- src/main; then
+            echo "release=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::No mod code changes (src/main) since $last; v$v is not released. It will go out with the next merge that changes the mod."
+            exit 0
+          fi
+          echo "release=true" >> "$GITHUB_OUTPUT"
+      - if: steps.ver.outputs.release == 'true'
+        uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 17
+      - if: steps.ver.outputs.release == 'true'
+        uses: gradle/actions/setup-gradle@v6
+      - name: Build and test
+        if: steps.ver.outputs.release == 'true'
+        run: ./gradlew clean build --console=plain
+      - name: Create release
+        if: steps.ver.outputs.release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.ver.outputs.version }}
+        run: |
+          jar="build/libs/ae2statusui-1.20.1-forge-${VERSION}.jar"
+          test -f "$jar"
+          pre=""
+          case "$VERSION" in *-*) pre="--prerelease" ;; esac
+          gh release create "v${VERSION}" "$jar" --target "$GITHUB_SHA" --title "v${VERSION}" --generate-notes $pre

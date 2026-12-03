@@ -1,0 +1,114 @@
+plugins {
+    id 'java-library'
+    id 'net.neoforged.moddev.legacyforge' version '2.0.143'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = "${mod_id}-${minecraft_version}-forge"
+}
+
+java.toolchain.languageVersion = JavaLanguageVersion.of(17)
+java.modularity.inferModulePath = false
+
+repositories {
+    mavenCentral()
+    maven { url = 'https://modmaven.dev/' }
+    maven { url = 'https://maven.blamejared.com' }
+    // Mods not on a normal Maven repo, pinned by id so CI builds are reproducible. Prefer Modrinth;
+    // CurseMaven (CurseForge project/file id) only for jars Modrinth doesn't have.
+    exclusiveContent {
+        forRepository { maven { url = 'https://api.modrinth.com/maven' } }
+        filter { includeGroup 'maven.modrinth' }
+    }
+    exclusiveContent {
+        forRepository { maven { url = 'https://cursemaven.com' } }
+        filter { includeGroup 'curse.maven' }
+    }
+}
+
+legacyForge {
+    version = "${project.minecraft_version}-${project.forge_version}"
+    validateAccessTransformers = true
+
+    parchment {
+        mappingsVersion = project.parchment_mappings_version
+        minecraftVersion = project.parchment_minecraft_version
+    }
+
+    // runClient is configured only so IDE/dev sync works. It must not be run by the build task.
+    runs {
+        client {
+            client()
+        }
+    }
+
+    mods {
+        "${mod_id}" {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, 'ae2statusui.refmap.json'
+    config 'ae2statusui.mixins.json'
+}
+
+sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+
+dependencies {
+    modImplementation "appeng:appliedenergistics2-forge:${ae2_version}"
+    modImplementation "org.appliedenergistics:guideme:${guideme_version}"
+
+    // Optional: JEI recipe lookup on row click (guarded at runtime by ModList).
+    compileOnly "mezz.jei:jei-${minecraft_version}-forge-api:${jei_version}"
+    // Optional: ExtendedAE Plus "locate provider" packet (guarded at runtime by ModList).
+    modCompileOnly "maven.modrinth:xr109llC:HNyEHPOp" // extendedae_plus-1.6.3.jar (Forge 1.20.1)
+    // Optional: ExtendedAE highlight renderer (same red box as the provider highlight), guarded by ModList.
+    modCompileOnly "curse.maven:extendedae-892005:8918777" // ExtendedAE-1.20-1.4.21-forge.jar (not on Modrinth)
+
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+    testImplementation platform('org.junit:junit-bom:5.11.4')
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+}
+
+tasks.named('test') {
+    useJUnitPlatform()
+}
+
+processResources {
+    def props = [
+            minecraft_version_range: minecraft_version_range,
+            forge_version_range    : forge_version_range,
+            loader_version_range   : loader_version_range,
+            mod_id                 : mod_id,
+            mod_name               : mod_name,
+            mod_license            : mod_license,
+            mod_authors            : mod_authors,
+            mod_version            : mod_version,
+            ae2_version_range      : ae2_version_range,
+    ]
+    inputs.properties props
+    filesMatching('META-INF/mods.toml') { expand props }
+}
+
+jar {
+    manifest {
+        attributes(
+                'Specification-Title': mod_id,
+                'Implementation-Title': mod_name,
+                'Implementation-Version': mod_version,
+                'MixinConfigs': 'ae2statusui.mixins.json',
+        )
+    }
+}

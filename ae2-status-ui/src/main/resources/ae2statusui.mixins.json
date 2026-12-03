@@ -1,0 +1,15 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.projectinfinity.ae2statusui.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "refmap": "ae2statusui.refmap.json",
+  "mixins": [],
+  "client": [
+    "CraftingStatusPacketMixin",
+    "ExtendedAePlusHighlightMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}
