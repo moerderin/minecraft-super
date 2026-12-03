@@ -7,6 +7,9 @@ committed here and a plain `git clone` gets everything.
 |---|---|---|
 | `mc-bridge` | https://github.com/selbereth/mc-bridge.git | `main` |
 | `ae-all-pattern` | https://github.com/selbereth/ae-all-pattern.git | `main` |
+| `ae2-status-ui` | https://github.com/moerderin/ae2-status-ui.git (no licence file yet) | `dev` |
+
+The commands below show `main`; use the branch listed here for each project.
 
 ## Patched mods
 
