@@ -4,7 +4,12 @@
   "package": "com.projectinfinity.ae2statusui.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "ae2statusui.refmap.json",
-  "mixins": [],
+  "mixins": [
+    "AdvancedAeCraftingJobMixin",
+    "CraftingCpuLogicAccessor",
+    "CraftingCpuMenuAccessor",
+    "ExecutingCraftingJobMixin"
+  ],
   "client": [
     "CraftingStatusPacketMixin",
     "ExtendedAePlusHighlightMixin"

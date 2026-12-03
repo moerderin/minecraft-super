@@ -1,8 +1,8 @@
 # AE2 Crafting Status UI
 
-This client-only Forge mod replaces Applied Energistics 2's **Crafting Status** screen. It is the screen you get from a terminal's Crafting Status button, from wireless terminals, and from right-clicking a crafting CPU. The new screen is bigger, rows keep their order, and it helps you find the crafts that are stuck.
+This Forge mod replaces Applied Energistics 2's **Crafting Status** screen. It is the screen you get from a terminal's Crafting Status button, from wireless terminals, and from right-clicking a crafting CPU. The new screen is bigger, rows keep their order, and it helps you find the crafts that are stuck.
 
-The server does not need this mod. It reuses AE2's own menu and network packets, so it works on any server running the same AE2 version.
+The server does not need this mod: the screen reuses AE2's own menu and network packets, so it works on any server running the same AE2 version. Installing the same jar on the server as well adds the crafting tree.
 
 Built for the Project Infinity pack: Minecraft 1.20.1, Forge 47.4.x, AE2 15.4.11.
 
@@ -35,6 +35,11 @@ Built for the Project Infinity pack: Minecraft 1.20.1, Forge 47.4.x, AE2 15.4.11
 - **Locate (L or right-click).** Highlights the machine that the item's pattern provider pushes into, in the world.
   - If the machine is within reach, its screen opens too. This needs an empty hotbar slot, and your held item is put back afterwards.
   - Locate needs [ExtendedAE Plus](https://www.curseforge.com/minecraft/mc-mods/extendedae-plus) on the server. It uses the first matching provider, which isn't necessarily the one AE2 used.
+- **Crafting tree (T button, or T over a row).** Needs this mod on the server too. Shows what the item is made from, using the patterns of the running job, with each ingredient's counts and status.
+  - Red rows are where the branch stops: items out in a machine with no return, or ready and not being pushed. An amber edge means something further down is stuck.
+  - The line under the title names the stuck items. Stall timers start when you first open the screen, so give a new screen a minute.
+  - Click an item for JEI, right-click to locate its machine, Shift for details. Esc, T or **x** closes the tree.
+  - Jobs that were already running when the mod was added to the server may show an incomplete tree.
 - **Update banner.** The first time you open the screen in a game session, the mod asks GitHub for the latest release. If it is newer than yours, a blue banner appears across the top of the screen.
   - Click the banner to open the download page. Click its **x** to hide it until you restart the game.
   - If GitHub can't be reached, nothing is shown.
@@ -43,11 +48,15 @@ Built for the Project Infinity pack: Minecraft 1.20.1, Forge 47.4.x, AE2 15.4.11
 
 - AE2 tells the client how old a job is, but not when each row last changed. So "Changed" times start when you first open the screen in a game session and show as "≥ N".
 - Timers carry across closing and reopening the screen, and across switching CPUs. They do not survive restarting the game.
-- Real machine progress and provider state are only known to the server, so the screen does not show them.
+- Real machine progress and provider state are not shown.
+
+### Mixed versions
+
+The mod is optional on both sides and never causes a connection to be refused. Players without it, or with 0.2.x, can join a server that has it. A newer client on a server without it works as before, with no tree button.
 
 ## Install
 
-Download the jar from the [latest release](https://github.com/moerderin/ae2-status-ui/releases/latest) and put it in your client's `mods` folder. When updating, delete the old `ae2statusui-*.jar` first, because the file name includes the version.
+Download the jar from the [latest release](https://github.com/moerderin/ae2-status-ui/releases/latest) and put it in your client's `mods` folder (and, for the crafting tree, the server's). When updating, delete the old `ae2statusui-*.jar` first, because the file name includes the version.
 
 It needs AE2. JEI and ExtendedAE Plus are optional.
 

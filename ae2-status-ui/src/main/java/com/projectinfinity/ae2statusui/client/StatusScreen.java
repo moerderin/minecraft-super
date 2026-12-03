@@ -10,10 +10,13 @@ import appeng.menu.me.crafting.CraftingCPUMenu;
 import appeng.menu.me.crafting.CraftingStatusMenu;
 import com.projectinfinity.ae2statusui.compat.ExtendedAePlusCompat;
 import com.projectinfinity.ae2statusui.compat.JeiCompat;
+import com.projectinfinity.ae2statusui.logic.CraftTree;
 import com.projectinfinity.ae2statusui.logic.CpuStall;
 import com.projectinfinity.ae2statusui.logic.JobRecord;
 import com.projectinfinity.ae2statusui.logic.Row;
 import com.projectinfinity.ae2statusui.logic.Stall;
+import com.projectinfinity.ae2statusui.net.Net;
+import com.projectinfinity.ae2statusui.net.TreeReply;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
@@ -100,6 +103,16 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     private final CraftingStatusMenu statusMenu;
     private final boolean locateAvailable = ModList.get().isLoaded(ExtendedAePlusCompat.MOD_ID);
     private final boolean jeiAvailable = ModList.get().isLoaded("jei");
+    /** Only a server that has this mod can say which item needs which. */
+    private final boolean treeAvailable = Net.serverHasTree();
+
+    private static final int TREE_ROW_H = 18;
+    private static final int TREE_INDENT = 14;
+    private static final int TREE_HEAD_H = 34;
+    @Nullable
+    private TreeState tree;
+    private List<CraftTree.Node<AEKey>> treeNodes = new ArrayList<>();
+    private final Smooth treeScroll = new Smooth();
 
     private CpuFilter cpuFilter = CpuFilter.ALL;
     private boolean hideFinished;
@@ -130,7 +143,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     // geometry (set in layout())
     private int cpuX, cpuY, cpuW, cpuH, cpuListY;
     private int jobX, jobW, headerY, bannerY, toolY, thY, tableY, tableBottom;
-    private int colSerial, colName, colCraft, colSched, colStored, colChanged, colStatus, colLocate, tableRight;
+    private int colSerial, colName, colCraft, colSched, colStored, colChanged, colStatus, colLocate, colTree, tableRight;
 
     public StatusScreen(Session session, Component title) {
         super(title);
@@ -255,6 +268,12 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             colLocate = x;
         } else {
             colLocate = -1;
+        }
+        if (treeAvailable) {
+            x -= 22;
+            colTree = x;
+        } else {
+            colTree = -1;
         }
         x -= 118;
         colStatus = x;
@@ -478,7 +497,13 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         renderHeader(gg, nowMs);
         renderBanner(gg, nowMs);
         renderNotes(gg, nowMs);
-        renderTable(gg, nowMs, mouseX, mouseY);
+        updateTree(nowMs);
+        if (tree != null) {
+            treeScroll.update(dt, treeMaxScroll());
+            renderTree(gg, nowMs, mouseX, mouseY);
+        } else {
+            renderTable(gg, nowMs, mouseX, mouseY);
+        }
 
         super.render(gg, mouseX, mouseY, partialTick); // widgets on top of the panels
 
@@ -841,14 +866,152 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             gg.drawString(font, rowLowerBound(r, since) + duration(since), colChanged, ty,
                     changedCol, false);
         }
-        gg.drawString(font, clip(statusWord(status), colLocate > 0 ? colLocate - colStatus - 4 : tableRight - colStatus - 4),
+        gg.drawString(font, clip(statusWord(status), statusRight() - colStatus - 4),
                 colStatus, ty, statusColour(status), false);
 
+        if (colTree > 0) {
+            boolean th = hover && mx >= colTree && mx < colTree + 18;
+            gg.fill(colTree, y + 2, colTree + 18, y + ROW_H - 3, th ? 0xFF4A6A9A : 0xFF33334A);
+            gg.drawString(font, "T", colTree + 6, ty, r.finished ? GREY : TEXT, false);
+        }
         if (colLocate > 0) {
             boolean lh = hover && mx >= colLocate && mx < colLocate + 18;
             gg.fill(colLocate, y + 2, colLocate + 18, y + ROW_H - 3, lh ? 0xFF4A6A9A : 0xFF33334A);
             gg.drawString(font, "L", colLocate + 6, ty, r.finished ? GREY : TEXT, false);
         }
+    }
+
+    /** Right edge of the Status column: where the row buttons start. */
+    private int statusRight() {
+        return colTree > 0 ? colTree : colLocate > 0 ? colLocate : tableRight;
+    }
+
+    // ---------------------------------------------------------------- crafting tree
+
+    private void openTree(AEKey key) {
+        tree = TreeState.open(menu.containerId, selectedSerial(), key, System.currentTimeMillis());
+        treeNodes = new ArrayList<>();
+        treeScroll.pos = 0;
+        treeScroll.target = 0;
+    }
+
+    private void closeTree() {
+        tree = null;
+        TreeState.close();
+    }
+
+    private int selectedSerial() {
+        return statusMenu != null ? statusMenu.getSelectedCpuSerial() : -1;
+    }
+
+    private void updateTree(long nowMs) {
+        if (tree == null) {
+            return;
+        }
+        if (tree.cpuSerial != selectedSerial()) {
+            closeTree(); // another CPU, another job
+            return;
+        }
+        tree.refresh(nowMs);
+        TreeReply reply = tree.reply;
+        treeNodes = reply == null ? new ArrayList<>()
+                : CraftTree.build(tree.root, reply.recipes(), rec().model.rows(), nowMs);
+    }
+
+    private double treeMaxScroll() {
+        return treeNodes.size() * TREE_ROW_H - (tableBottom - thY - TREE_HEAD_H);
+    }
+
+    private boolean onTreeClose(double mx, double my) {
+        return mx >= jobX + jobW - 20 && mx < jobX + jobW - 4 && my >= thY + 3 && my < thY + 17;
+    }
+
+    @Nullable
+    private CraftTree.Node<AEKey> treeNodeAt(double mx, double my) {
+        int top = thY + TREE_HEAD_H;
+        if (tree == null || mx < jobX || mx >= jobX + jobW || my < top || my >= tableBottom) {
+            return null;
+        }
+        int idx = (int) ((my - top + treeScroll.pos) / TREE_ROW_H);
+        return idx >= 0 && idx < treeNodes.size() ? treeNodes.get(idx) : null;
+    }
+
+    private void renderTree(GuiGraphics gg, long nowMs, int mx, int my) {
+        panel(gg, jobX, thY, jobW, tableBottom - thY);
+        gg.drawString(font, clip("Crafting tree: " + nameOf(tree.root), jobW - 36), jobX + 6, thY + 5, TEXT, false);
+        gg.fill(jobX + jobW - 20, thY + 3, jobX + jobW - 4, thY + 17, onTreeClose(mx, my) ? 0xFF8A3030 : 0xFF33334A);
+        gg.drawString(font, "x", jobX + jobW - 15, thY + 6, TEXT, false);
+
+        TreeReply reply = tree.reply;
+        String summary;
+        int colour = DIM;
+        if (reply == null) {
+            summary = nowMs - tree.openedMs < 3000 ? "Asking the server..." : "No answer from the server yet.";
+        } else if (reply.state() == TreeReply.State.UNAVAILABLE) {
+            summary = "The server cannot read this CPU's job (idle, or an unsupported kind of CPU).";
+        } else {
+            List<AEKey> culprits = CraftTree.culprits(treeNodes);
+            if (culprits.isEmpty()) {
+                summary = "Nothing under this item looks stuck right now.";
+                colour = GREEN;
+            } else {
+                summary = "Stuck at: " + String.join(", ", culprits.stream().map(this::nameOf).toList());
+                colour = RED;
+            }
+            if (reply.state() == TreeReply.State.PARTIAL) {
+                summary = "(old job, may be incomplete) " + summary;
+            } else if (reply.state() == TreeReply.State.TRUNCATED) {
+                summary = "(too large, deepest levels left out) " + summary;
+            }
+        }
+        gg.drawString(font, clip(summary, jobW - 12), jobX + 6, thY + 20, colour, false);
+        gg.fill(jobX, thY + TREE_HEAD_H - 1, jobX + jobW, thY + TREE_HEAD_H, BORDER);
+
+        int top = thY + TREE_HEAD_H;
+        CraftTree.Node<AEKey> hovered = treeNodeAt(mx, my);
+        gg.enableScissor(jobX, top, jobX + jobW, tableBottom);
+        int y = top - (int) treeScroll.pos;
+        for (CraftTree.Node<AEKey> n : treeNodes) {
+            if (y + TREE_ROW_H >= top && y <= tableBottom) {
+                renderTreeNode(gg, n, y, nowMs, hovered == n);
+            }
+            y += TREE_ROW_H;
+        }
+        gg.disableScissor();
+    }
+
+    private void renderTreeNode(GuiGraphics gg, CraftTree.Node<AEKey> n, int y, long nowMs, boolean hover) {
+        boolean here = n.mark() == CraftTree.Mark.STUCK_HERE;
+        gg.fill(jobX + 1, y, jobX + jobW - 1, y + TREE_ROW_H - 1, here ? 0xFF4A1C1C : hover ? 0xFF303046 : 0xFF1E1E29);
+        // Deep trees stop indenting at the middle of the panel so the text stays readable.
+        int x = jobX + 6 + Math.min(n.depth() * TREE_INDENT, jobW / 3);
+        if (n.depth() > 0) {
+            gg.fill(x - 9, y, x - 8, y + 9, BORDER);
+            gg.fill(x - 9, y + 8, x - 2, y + 9, BORDER);
+        }
+        if (n.mark() == CraftTree.Mark.STUCK_BELOW) {
+            gg.fill(jobX + 1, y, jobX + 3, y + TREE_ROW_H - 1, AMBER);
+        }
+        AEKeyRendering.drawInGui(Minecraft.getInstance(), gg, x, y, n.key());
+        Row<AEKey> r = n.row();
+        String detail;
+        int colour;
+        if (r == null || r.finished) {
+            detail = "Done / not tracked";
+            colour = GREY;
+        } else {
+            Stall.Status status = Stall.classify(r, nowMs);
+            long since = nowMs - r.lastChangeMs;
+            detail = statusWord(status) + " " + rowLowerBound(r, since) + duration(since) + "  (crafting "
+                    + cell(r.key, r.active) + ", scheduled " + cell(r.key, r.pending) + ")";
+            colour = statusColour(status);
+        }
+        if (n.repeated()) {
+            detail = "(listed above) " + detail;
+        }
+        int detailX = jobX + jobW / 2;
+        gg.drawString(font, clip(nameOf(n.key()), detailX - x - 24), x + 20, y + 5, r == null ? GREY : TEXT, false);
+        gg.drawString(font, clip(detail, jobX + jobW - detailX - 4), detailX, y + 5, colour, false);
     }
 
     private static String cell(AEKey key, long v) {
@@ -885,10 +1048,26 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                 return;
             }
         }
+        if (tree != null) {
+            CraftTree.Node<AEKey> n = treeNodeAt(mx, my);
+            if (n != null && hasShiftDown()) {
+                if (n.row() != null) {
+                    drawRowTooltip(gg, n.row(), nowMs, mx, my);
+                } else {
+                    gg.renderComponentTooltip(font, AEKeyRendering.getTooltip(n.key()), mx, my);
+                }
+            }
+            return;
+        }
         // Table row: only while Shift is held, so the tooltip doesn't cover the table while browsing.
         if (hasShiftDown() && !draggingRows && my >= tableY && my < tableBottom && mx >= jobX && mx < jobX + jobW) {
             Row<AEKey> r = rowAt(my);
             if (r == null) {
+                return;
+            }
+            if (colTree > 0 && mx >= colTree && mx < colTree + 18) {
+                gg.renderComponentTooltip(font, List.of(Component.literal("Crafting tree (T)"),
+                        Component.literal("What this item is made from, and where it is stuck.")), mx, my);
                 return;
             }
             if (colLocate > 0 && mx >= colLocate && mx < colLocate + 18) {
@@ -928,6 +1107,9 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         }
         if (locateAvailable) {
             acts.append(acts.length() > 0 ? "   " : "").append("Right-click: locate machine");
+        }
+        if (treeAvailable && tree == null) {
+            acts.append(acts.length() > 0 ? "   " : "").append("T: crafting tree");
         }
         if (acts.length() > 0) {
             lines.add(Component.literal(acts.toString()));
@@ -1064,7 +1246,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     }
 
     private Col headerAt(double mx) {
-        if (mx >= colStatus && (colLocate < 0 || mx < colLocate)) {
+        if (mx >= colStatus && mx < statusRight()) {
             return Col.STATUS;
         }
         if (mx >= colChanged && mx < colStatus) {
@@ -1112,6 +1294,21 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                 return true;
             }
         }
+        if (tree != null && mx >= jobX && mx < jobX + jobW && my >= thY && my < tableBottom) {
+            if (button == 0 && onTreeClose(mx, my)) {
+                closeTree();
+                return true;
+            }
+            CraftTree.Node<AEKey> n = treeNodeAt(mx, my);
+            if (n != null) {
+                if (locateAvailable && button == 1) {
+                    locate(n.key());
+                } else if (button == 0 && jeiAvailable) {
+                    JeiCompat.showRecipes(n.key());
+                }
+            }
+            return true;
+        }
         if (my >= thY && my < tableY && mx >= jobX && mx < jobX + jobW && button == 0) {
             Col c = headerAt(mx);
             if (c != null) {
@@ -1119,7 +1316,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                 return true;
             }
         }
-        if (button == 0 && onRowScrollbar(mx, my) && rowMaxScroll() > 0) {
+        if (tree == null && button == 0 && onRowScrollbar(mx, my) && rowMaxScroll() > 0) {
             int knobH = rowKnobH();
             int knobY = rowKnobY(knobH);
             // Grab the knob where it was clicked; a click on the track centres the knob on the mouse.
@@ -1134,12 +1331,11 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             if (r != null) {
                 boolean onLocate = colLocate > 0 && mx >= colLocate && mx < colLocate + 18;
                 if (locateAvailable && (button == 1 || (button == 0 && onLocate))) {
-                    LOGGER.info("[ae2statusui] locate provider for {} (menu {}, container id {})", r.key,
-                            menu.getClass().getSimpleName(), menu.containerId);
-                    ExtendedAePlusCompat.locateProvider(r.key);
-                    locateSentMs = System.currentTimeMillis();
-                    locateName = nameOf(r.key);
-                    LocateTracker.markPending(locateName);
+                    locate(r.key);
+                    return true;
+                }
+                if (button == 0 && colTree > 0 && mx >= colTree && mx < colTree + 18) {
+                    openTree(r.key);
                     return true;
                 }
                 if (button == 0 && jeiAvailable && !onLocate) {
@@ -1149,6 +1345,15 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             }
         }
         return false;
+    }
+
+    private void locate(AEKey key) {
+        LOGGER.info("[ae2statusui] locate provider for {} (menu {}, container id {})", key,
+                menu.getClass().getSimpleName(), menu.containerId);
+        ExtendedAePlusCompat.locateProvider(key);
+        locateSentMs = System.currentTimeMillis();
+        locateName = nameOf(key);
+        LocateTracker.markPending(locateName);
     }
 
     @Override
@@ -1175,6 +1380,10 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             cpuScroll.wheel(delta, 36, cpuMaxScroll(cpuEntries().size()));
             return true;
         }
+        if (tree != null && my >= thY && my < tableBottom && mx >= jobX) {
+            treeScroll.wheel(delta, 36, treeMaxScroll());
+            return true;
+        }
         if (my >= tableY && my < tableBottom && mx >= jobX) {
             rowScroll.wheel(delta, 40, rowMaxScroll());
             return true;
@@ -1191,6 +1400,19 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                 return true;
             }
             return super.keyPressed(keyCode, scanCode, modifiers);
+        }
+        if (tree != null && (keyCode == GLFW.GLFW_KEY_ESCAPE || keyCode == GLFW.GLFW_KEY_T)) {
+            closeTree();
+            return true;
+        }
+        if (tree == null && treeAvailable && keyCode == GLFW.GLFW_KEY_T && minecraft != null) {
+            double my = minecraft.mouseHandler.ypos() * height / minecraft.getWindow().getScreenHeight();
+            double mx = minecraft.mouseHandler.xpos() * width / minecraft.getWindow().getScreenWidth();
+            Row<AEKey> r = mx >= jobX && mx < jobX + jobW ? rowAt(my) : null;
+            if (r != null) {
+                openTree(r.key);
+                return true;
+            }
         }
         if (ClientEvents.TOGGLE_KEY.matches(keyCode, scanCode)) {
             ClientEvents.showOriginal(session);
