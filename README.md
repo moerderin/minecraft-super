@@ -8,6 +8,12 @@ committed here and a plain `git clone` gets everything.
 | `mc-bridge` | https://github.com/selbereth/mc-bridge.git | `main` |
 | `ae-all-pattern` | https://github.com/selbereth/ae-all-pattern.git | `main` |
 
+## Patched mods
+
+| Folder | What |
+|---|---|
+| `patches/compactmekanismmachines` | Server-only fix for Compact Mekanism Machines 0.1.9 (jar plus notes) |
+
 ## Commands (run from the repo root)
 
 Replace `<name>` with a folder above and `<url>` with its upstream.
