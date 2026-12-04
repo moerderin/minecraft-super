@@ -37,6 +37,7 @@ Built for the Project Infinity pack: Minecraft 1.20.1, Forge 47.4.x, AE2 15.4.11
   - Locate needs [ExtendedAE Plus](https://www.curseforge.com/minecraft/mc-mods/extendedae-plus) on the server. It uses the first matching provider, which isn't necessarily the one AE2 used.
 - **Crafting tree (T button, or T over a row).** Needs this mod on the server too. Shows what the item is made from, using the patterns of the running job, with each ingredient's counts and status.
   - Red rows are where the branch stops: items out in a machine with no return, or ready and not being pushed. An amber edge means something further down is stuck.
+  - The search box and **Hide finished** work on the tree too. The items above a shown one stay listed, so you can see where it belongs. The tree opens with an empty search, and the table's search comes back when you close it.
   - The line under the title names the stuck items. Stall timers start when you first open the screen, so give a new screen a minute.
   - Click an item for JEI, right-click to locate its machine, Shift for details. Esc, T or **x** closes the tree.
   - Jobs that were already running when the mod was added to the server may show an incomplete tree.
