@@ -9,4 +9,5 @@ asked to send changes upstream, push straight to the branch listed in [README.md
 
 Every push to `main` of `mc-bridge` publishes a public release.
 
-`ae2-status-ui` belongs to someone else and its `main` is protected, so this rule does not cover it.
+`ae2-status-ui` is not under `selbereth`: it is the `moerderin/ae2-status-ui` repo (branch `dev`, see
+[README.md](README.md)), and its `main` is protected, so the rule above does not cover it.
