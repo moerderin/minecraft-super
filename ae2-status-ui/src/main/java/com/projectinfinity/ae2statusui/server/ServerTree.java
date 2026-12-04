@@ -28,6 +28,9 @@ public final class ServerTree {
         if (!(player.containerMenu instanceof CraftingCPUMenu menu) || menu.containerId != containerId) {
             return null; // the screen was closed meanwhile
         }
+        if (root == null) {
+            return null; // a key type this server does not know; the reply could not even name it
+        }
         try {
             Object job = jobOf(menu);
             if (job instanceof RecipeHolder holder) {
@@ -46,17 +49,18 @@ public final class ServerTree {
 
     @Nullable
     private static Object jobOf(CraftingCPUMenu menu) throws ReflectiveOperationException {
+        // Advanced AE adds its own CPU field to this menu. Read by reflection: the mod is optional.
+        // Check it first: switching to a quantum CPU sets it but leaves AE2's own cpu field on the old CPU.
+        Object advanced = read(menu, CraftingCPUMenu.class, "advancedAE$advCpu");
+        if (advanced != null) {
+            Object logic = advanced.getClass().getField("craftingLogic").get(advanced);
+            return read(logic, logic.getClass(), "job");
+        }
         CraftingCPUCluster cpu = ((CraftingCpuMenuAccessor) menu).ae2statusui$cpu();
         if (cpu != null) {
             return ((CraftingCpuLogicAccessor) (Object) cpu.craftingLogic).ae2statusui$job();
         }
-        // Advanced AE adds its own CPU field to this menu. Read by reflection: the mod is optional.
-        Object advanced = read(menu, CraftingCPUMenu.class, "advancedAE$advCpu");
-        if (advanced == null) {
-            return null;
-        }
-        Object logic = advanced.getClass().getField("craftingLogic").get(advanced);
-        return read(logic, logic.getClass(), "job");
+        return null;
     }
 
     @Nullable

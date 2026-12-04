@@ -951,9 +951,11 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             summary = "The server cannot read this CPU's job (idle, or an unsupported kind of CPU).";
         } else {
             List<AEKey> culprits = CraftTree.culprits(treeNodes);
-            if (culprits.isEmpty()) {
+            if (culprits.isEmpty() && CraftTree.undecided(treeNodes, nowMs)) {
+                summary = "Too early to tell: watching for changes (up to " + Stall.STUCK_MS / 1000 + " s).";
+            } else if (culprits.isEmpty()) {
                 summary = "Nothing under this item looks stuck right now.";
-                colour = GREEN;
+                colour = CraftTree.cut(treeNodes) ? DIM : GREEN; // a left-out item may be the stuck one
             } else {
                 summary = "Stuck at: " + String.join(", ", culprits.stream().map(this::nameOf).toList());
                 colour = RED;
@@ -962,6 +964,9 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                 summary = "(old job, may be incomplete) " + summary;
             } else if (reply.state() == TreeReply.State.TRUNCATED) {
                 summary = "(too large, deepest levels left out) " + summary;
+            }
+            if (CraftTree.cut(treeNodes)) {
+                summary = "(over " + CraftTree.MAX_NODES + " items, deepest left out) " + summary;
             }
         }
         gg.drawString(font, clip(summary, jobW - 12), jobX + 6, thY + 20, colour, false);

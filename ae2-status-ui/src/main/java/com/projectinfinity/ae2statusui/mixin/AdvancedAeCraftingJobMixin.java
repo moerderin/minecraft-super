@@ -51,6 +51,7 @@ public class AdvancedAeCraftingJobMixin implements RecipeHolder {
                                     CallbackInfo ci) {
         ae2statusui$saved = JobRecipes.read(tag);
         ae2statusui$whole = tag.getBoolean(JobRecipes.NBT + "_whole");
+        ae2statusui$recipes(); // a job saved without this mod: note its patterns before AE2 forgets finished ones
     }
 
     @Inject(method = "writeToNBT", at = @At("RETURN"), remap = false, require = 0)

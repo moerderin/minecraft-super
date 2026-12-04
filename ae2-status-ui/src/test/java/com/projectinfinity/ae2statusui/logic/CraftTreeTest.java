@@ -1,6 +1,7 @@
 package com.projectinfinity.ae2statusui.logic;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
@@ -73,6 +74,59 @@ class CraftTreeTest {
         var any = new Recipe<>(List.of("chest"), List.of(List.of("oak", "birch")));
         var nodes = CraftTree.build("chest", List.of(any), List.of(row("birch", 1, 0, LONG_AGO)), NOW);
         assertEquals("birch", nodes.get(1).key());
+    }
+
+    @Test
+    void byproductsAreNotMadeByThePatternThatReturnsThem() {
+        // concrete <- powder + water bucket, which hands the empty bucket back; water bucket <- bucket
+        var concrete = new Recipe<>(List.of("concrete", "bucket"), List.of(List.of("powder"), List.of("water")));
+        var nodes = CraftTree.build("concrete", List.of(concrete, recipe("water", "bucket")),
+                List.of(row("water", 0, 1, LONG_AGO), row("bucket", 0, 0, LONG_AGO)), NOW);
+        assertEquals(List.of("concrete", "powder", "water", "bucket"), nodes.stream().map(CraftTree.Node::key).toList());
+        assertEquals(List.of("water"), CraftTree.culprits(nodes));
+        assertEquals(List.of(), RecipeWalk.under("bucket", List.of(concrete)));
+    }
+
+    @Test
+    void aHugeBranchDoesNotHideItsSiblingsOrBlameTheTop() {
+        var recipes = new java.util.ArrayList<Recipe<String>>();
+        recipes.add(recipe("root", "a", "z"));
+        recipes.add(recipe("a", java.util.stream.IntStream.range(0, 450).mapToObj(i -> "leaf" + i).toArray(String[]::new)));
+        recipes.add(recipe("z", "ore"));
+        var nodes = CraftTree.build("root", recipes,
+                List.of(row("root", 0, 1, LONG_AGO), row("a", 0, 1, LONG_AGO), row("z", 5, 0, LONG_AGO)), NOW);
+        assertEquals(CraftTree.MAX_NODES, nodes.size());
+        assertEquals(List.of("z"), CraftTree.culprits(nodes));
+        assertTrue(CraftTree.cut(nodes));
+        assertTrue(find(nodes, "a").cut());
+    }
+
+    @Test
+    void aRepeatSeenBeforeItsExpandedCopyGetsTheSameVerdict() {
+        // top <- a, x; a <- x; x <- ore. Breadth first, x is expanded directly under top, and the copy under a
+        // comes first in display order.
+        var nodes = CraftTree.build("top", List.of(recipe("top", "a", "x"), recipe("a", "x"), recipe("x", "ore")),
+                List.of(row("a", 0, 1, LONG_AGO), row("x", 0, 1, LONG_AGO), row("ore", 5, 0, LONG_AGO)), NOW);
+        var xs = nodes.stream().filter(n -> n.key().equals("x")).toList();
+        assertEquals(2, xs.size());
+        assertTrue(xs.get(0).repeated());
+        assertEquals(CraftTree.Mark.STUCK_BELOW, xs.get(0).mark());
+        assertEquals(CraftTree.Mark.STUCK_BELOW, find(nodes, "a").mark());
+        assertEquals(List.of("ore"), CraftTree.culprits(nodes));
+    }
+
+    @Test
+    void aRowStillBeingWatchedLeavesTheVerdictOpen() {
+        // Just opened: the Stick row is not moving, but it has not been watched long enough to call it stuck.
+        Row<String> stick = row("stick", 0, 100, NOW - 12_000);
+        stick.known = false;
+        var nodes = CraftTree.build("stick", List.of(recipe("stick", "planks")), List.of(stick), NOW);
+        assertTrue(CraftTree.culprits(nodes).isEmpty());
+        assertTrue(CraftTree.undecided(nodes, NOW));
+        // A minute later it is called out.
+        var later = CraftTree.build("stick", List.of(recipe("stick", "planks")), List.of(stick), NOW + 60_000);
+        assertEquals(List.of("stick"), CraftTree.culprits(later));
+        assertFalse(CraftTree.undecided(later, NOW + 60_000));
     }
 
     @Test

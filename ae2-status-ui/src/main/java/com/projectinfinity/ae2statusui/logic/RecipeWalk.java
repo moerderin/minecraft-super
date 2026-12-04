@@ -14,11 +14,15 @@ public final class RecipeWalk {
     private RecipeWalk() {
     }
 
+    /**
+     * Recipes by what they make. Only the first (primary) output counts, as in AE2: the others are byproducts,
+     * such as the empty bucket handed back by a recipe that uses a water bucket, not things the recipe makes.
+     */
     public static <K> Map<K, List<Recipe<K>>> byOutput(Iterable<Recipe<K>> recipes) {
         Map<K, List<Recipe<K>>> map = new HashMap<>();
         for (Recipe<K> r : recipes) {
-            for (K out : r.outputs()) {
-                map.computeIfAbsent(out, k -> new ArrayList<>()).add(r);
+            if (!r.outputs().isEmpty()) {
+                map.computeIfAbsent(r.outputs().get(0), k -> new ArrayList<>()).add(r);
             }
         }
         return map;
