@@ -16,6 +16,7 @@ The commands below show `main`; use the branch listed here for each project.
 | Folder | What |
 |---|---|
 | `patches/compactmekanismmachines` | Server-only fix for Compact Mekanism Machines 0.1.9 (jar plus notes) |
+| `patches/appliedenhancements` | Client fix for the AE2 Crafting Tree crash with Applied Enhancements 1.1.2 (jar plus notes) |
 
 ## Commands (run from the repo root)
 
