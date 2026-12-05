@@ -11,6 +11,17 @@ committed here and a plain `git clone` gets everything.
 
 The commands below show `main`; use the branch listed here for each project.
 
+## New player setup
+
+1. Install Git and Claude Code.
+2. Clone the repo, for example into `C:\Code\minecraft-super`:
+
+       git clone https://github.com/selbereth/minecraft-super.git C:\Code\minecraft-super
+
+3. Open Claude Code in that folder and say: "Give me the latest update".
+
+The repo is public, so reading it needs no GitHub account. Only people who push changes need write access; ask Sam.
+
 ## Patched mods
 
 | Folder | What |
