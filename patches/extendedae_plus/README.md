@@ -14,7 +14,7 @@ A toggle on the ME Extended Pattern Access Terminal with two modes:
 
 ## What changed
 
-`extendedae_plus-1.6.3-searchfilter.patch` is the source patch against stock 1.6.3. It touches four files:
+`extendedae_plus-1.6.3-searchfilter.patch` is the source patch against stock 1.6.3. It touches three files:
 
 - `config/ModConfig.java` (stores the toggle)
 - `mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java` (the terminal screen)
