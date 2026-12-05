@@ -2,23 +2,33 @@
 
 **CLIENT ONLY.** `ae2wtlib-15.3.3-forge-tabs.jar` replaces the stock `ae2wtlib-15.3.3-forge.jar` in the
 client's `mods` folder. The server keeps the stock ae2wtlib jar. Nothing needs to change on the server,
-because the tabs use only the stock cycle packet.
+because the tabs use only the stock cycle packet. ExtendedAE stays stock on the client.
+
+SHA-256 of `ae2wtlib-15.3.3-forge-tabs.jar`:
+
+    c5afd7467d8ade37495493609f43e6a75a41c387c77fa86d55ab3cd66c7c9bd4
 
 ## What it adds
 
-Left-side tabs on the universal wireless terminal, one per installed terminal. Clicking a tab jumps
-straight to that terminal.
+- Tabs are real toolbar buttons at the very top of AE2's left toolbar. There is one per installed
+  terminal, with an icon and a name tooltip. The active terminal has a white outline.
+- The old "Open next Terminal" button stays.
+- The three terminals (Crafting, Pattern Encoding, ExtendedAE Extended Pattern Access) share one window
+  position. Their size follows AE2's Terminal Style setting.
 
 ## What changed
 
-`ae2wtlib-tabs.patch` is the source patch against stock 15.3.3. It adds one file,
-`src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java`, and changes nothing else.
+`ae2wtlib-tabs.patch` is the source patch against stock 15.3.3. It adds `client/TerminalTabs.java` and
+`client/TerminalSizing.java`, adds client-only mixins (`ExPatternRowsMixin`, `ItemTerminalRowsMixin`,
+`ScreenPositionMixin`), and registers them in `ae2wtlib.mixins.json`.
 
 ## Status
 
-- Built, and installed on the author's client.
-- The latest fix has not yet been checked in game. Treat the tab behaviour as untested after that fix.
+- Earlier versions were checked in game by the user.
+- This latest version (tabs moved to the top of the toolbar) is installed on the author's client but
+  has not yet been seen in game.
 
 ## Install
 
-Replace the stock jar with this one on the client, then restart the game.
+Replace the stock jar with this one on the client, then restart the game. To check whether an install
+is current, compare its SHA-256 with the hash above.
