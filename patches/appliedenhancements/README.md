@@ -1,6 +1,6 @@
 # Applied Enhancements 1.1.2, client crafting tree fix
 
-`appliedenhancements-1.1.2-forge-treefix.jar` is the stock 1.1.2 jar (Forge 1.20.1) with two mixins
+`appliedenhancements-1.1.2-forge-treefix.jar` is the stock 1.1.2 jar (Forge 1.20.1) with one mixin
 turned off. It goes in the client's `mods` folder in place of the stock jar. The server keeps the stock jar.
 
 ## The crash
@@ -15,18 +15,21 @@ Applied Enhancements injects a static method into the tree widget's constructor,
 
 ## What changed
 
-Only `appliedenhancements.mixins.json` differs from the stock jar. These two entries are removed:
+Only `appliedenhancements.mixins.json` differs from the stock jar. One entry is removed:
+`Ae2CraftingTreeWidgetMixin`, the one that crashes.
 
-- `Ae2CraftingTreeWidgetMixin` (the one that crashes)
-- `Ae2CraftingTreeHelperMixin` (only uses data the first one supplies)
+Applied Enhancements' exact display of huge amounts is lost in the tree only; its other features are
+unchanged.
 
-The tree then shows `ae2ct`'s own amounts. Applied Enhancements' exact display of huge amounts is lost
-in the tree only; its other features are unchanged.
+Keep `Ae2CraftingTreeHelperMixin`. It replaces `ae2ct`'s tree builder with one that stops when an item
+repeats on a branch. The first version of this patch removed it too, and on a recipe loop (seen with
+Mystical Agriculture Awakened Draconium Seeds) the tree stayed blank: `ae2ct`'s own builder recurses
+until a `StackOverflowError`, then logs it every frame, adding about 1 GB to `latest.log` in minutes.
 
 `ae2ct` itself is still needed on both client and server.
 
-Tested in game on 2026-12-04 (Project Infinity, Forge 47.4.28): the tree opened from the craft confirm
-screen for an Iron Jetpacks Basic Coil and showed item tooltips, with no crash.
+On 2026-12-05 the kept builder was called in the running game on the Awakened Draconium Seeds plan that
+had overflowed, and it returned a tree. This jar has not yet been tested after a game restart.
 
 ## Origin and licence
 
