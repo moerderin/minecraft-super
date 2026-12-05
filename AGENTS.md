@@ -12,6 +12,22 @@ Every push to `main` of `mc-bridge` publishes a public release.
 `ae2-status-ui` is not under `selbereth`: it is the `moerderin/ae2-status-ui` repo (branch `dev`, see
 [README.md](README.md)), and its `main` is protected, so the rule above does not cover it.
 
+## Share what you install
+
+This applies to everyone using this repo. As soon as you put a new or changed file of ours on a player's
+computer (for example a mod jar you built or patched, in the instance's `mods\` folder), push it to GitHub
+too, so the others can get it. Don't wait to be asked.
+
+1. Put the same file in this repo with its source changes: a patched mod in `patches/<mod>/`, a project's jar
+   in `releases/<project>/`. Update its notes and its row in [README.md](README.md), including the SHA-256.
+2. Commit and push straight to `main` of `selbereth/minecraft-super`, without a pull request.
+3. Say what you pushed. If the push fails, say so. If the player has no write access, tell them the others
+   don't have the file yet, and offer to open a pull request from their fork (or have them ask Sam for access).
+
+This doesn't cover files that came from this repo, unchanged third-party mods, or personal files (settings,
+saves, logs, local paths). The rules in [README.md](README.md) still apply: never commit game files, tokens
+or passwords.
+
 ## "Give me the latest update"
 
 When a player says this, or a variant such as "give me the latest updates", "get the latest updates" or "update me", do the following:
@@ -42,4 +58,5 @@ After releasing any subtree project (a new release or jar), put it in this repo 
 1. `git subtree pull --prefix=<name> <url> <branch>` (no `--squash`), one commit per project.
 2. Download the published release jar (`gh release download`) and replace the old one in `releases/<project>/`. Don't build it locally.
 3. Update that jar's row in the "Ready-to-install jars" table in [README.md](README.md): file name, SHA-256, side, and whether the server needs it.
-4. Open a pull request and merge it with a merge commit, not a squash.
+4. Open a pull request and merge it with a merge commit, not a squash. When the section "Share what you
+   install" applies, push straight to `main` instead.
