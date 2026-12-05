@@ -19,7 +19,8 @@ computer (for example a mod jar you built or patched, in the instance's `mods\` 
 too, so the others can get it. Don't wait to be asked.
 
 1. Put the same file in this repo with its source changes: a patched mod in `patches/<mod>/`, a project's jar
-   in `releases/<project>/`. Update its notes and its row in [README.md](README.md), including the SHA-256.
+   in `releases/<project>/`. Update its notes and its row in [README.md](README.md), including the mod id and
+   the SHA-256 (computed from the file in the repo).
 2. Commit and push straight to `main` of `selbereth/minecraft-super`, without a pull request.
 3. Say what you pushed. If the push fails, say so. If the player has no write access, tell them the others
    don't have the file yet, and offer to open a pull request from their fork (or have them ask Sam for access).
@@ -36,18 +37,19 @@ When a player says this, or a variant such as "give me the latest updates", "get
 2. `git pull` `main` of `selbereth/minecraft-super` in the local clone. Clone it first if it is missing.
 3. Read the "Patched mods" and "Ready-to-install jars" tables in [README.md](README.md) and each `patches/<mod>/README.md`.
 4. Check that Minecraft is closed. If it is open, ask the player to close it and stop until they do.
-5. For every CLIENT patch, in the instance's `mods\` folder:
-   - Skip it if a jar with the same SHA-256 is already there.
-   - If the stock jar that the patch replaces is still in `mods\`, move it into a dated backup folder next to `mods\`.
-   - If an older patched jar with the same file name but a different SHA-256 is there, replace it. The stock jar is already in the backup folder from the first install, so do not back up the old patched jar as "stock".
+5. For every CLIENT patch in the "Patched mods" table, in the instance's `mods\` folder:
+   - Find the mod by its `modId` in `META-INF/mods.toml` inside each jar, not by file name. Every jar in `mods\` with that mod id counts, whatever its name.
+   - If the installed mod's `version` differs from the "Replaces stock" column, stop and tell the player. Do not install a patch built for another version.
+   - Skip it if the patched jar (same SHA-256) is already the only jar with that mod id.
+   - Otherwise move every other jar with that mod id into a dated backup folder next to `mods\`, keeping file names. That includes the stock jar and any older patched copy. Note in the backup folder which one is the stock jar.
    - Copy the patched jar into `mods\`.
 6. Never install a server-only patch on a client. Put server patches on the server only, and only when the player asks.
 7. Do the same for every CLIENT jar in `releases/<project>/` (the "Ready-to-install jars" table), into `mods\`:
    - Skip it if a jar with the same SHA-256 is already there.
-   - Match by mod, not by file name, because the version is in the name: if any other jar matching the mod pattern (for example `ae2statusui-*.jar`, `mcbridge-*.jar`) is in `mods\`, move it into the same dated backup folder. Two versions of one mod stop Forge from starting.
+   - Match by `modId` in `META-INF/mods.toml`, not by file name, because the version is in the name: if any other jar with the same mod id (for example `ae2statusui`, `mcbridge`) is in `mods\`, move it into the same dated backup folder. Two versions of one mod stop Forge from starting.
    - Copy the new jar into `mods\`. Do not run `mc-bridge`'s `install.ps1`: copying the jar does the same.
    - Never install a server-only jar on a client. Server jars only when the player asks.
-   - `ae-all-pattern`: a client gets only the `-essenceforge-split.jar`. The `SERVERONLY` jar in the same folder goes on the server only, and never counts as the "other jar of the same mod" to back up from a client's `mods\`.
+   - `ae-all-pattern`: a client gets only the `-essenceforge-split.jar`. Any other jar in `mods\` with mod id `aeallpattern`, including a `SERVERONLY` one, is moved to the backup folder. The server jar goes on the server only.
 8. Report which subtree projects (`mc-bridge`, `ae-all-pattern`, `ae2-status-ui`) changed since the last pull. Do not build them.
 9. Tell the player what was installed, and how to roll back (copy the backed-up jar into `mods\` and remove the new one).
 
@@ -57,6 +59,6 @@ After releasing any subtree project (a new release or jar), put it in this repo 
 
 1. `git subtree pull --prefix=<name> <url> <branch>` (no `--squash`), one commit per project.
 2. Download the published release jar (`gh release download`) and replace the old one in `releases/<project>/`. Don't build it locally.
-3. Update that jar's row in the "Ready-to-install jars" table in [README.md](README.md): file name, SHA-256, side, and whether the server needs it.
+3. Update that jar's row in the "Ready-to-install jars" table in [README.md](README.md): file name, mod id, SHA-256, side, and whether the server needs it.
 4. Open a pull request and merge it with a merge commit, not a squash. When the section "Share what you
    install" applies, push straight to `main` instead.
