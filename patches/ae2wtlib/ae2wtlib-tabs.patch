@@ -1,3 +1,101 @@
+diff --git a/src/main/java/de/mari_023/ae2wtlib/client/PatternEncodeRequest.java b/src/main/java/de/mari_023/ae2wtlib/client/PatternEncodeRequest.java
+new file mode 100644
+index 0000000..1c1716e
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/client/PatternEncodeRequest.java
+@@ -0,0 +1,92 @@
++package de.mari_023.ae2wtlib.client;
++
++import java.util.List;
++import java.util.function.Predicate;
++
++import org.jetbrains.annotations.Nullable;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.world.inventory.AbstractContainerMenu;
++import net.minecraft.world.item.ItemStack;
++import net.minecraft.world.item.crafting.Recipe;
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.event.TickEvent;
++import net.minecraftforge.eventbus.api.SubscribeEvent;
++import net.minecraftforge.fml.common.Mod;
++
++import de.mari_023.ae2wtlib.AE2wtlib;
++import de.mari_023.ae2wtlib.wet.WETMenu;
++
++import appeng.api.stacks.GenericStack;
++import appeng.client.gui.AEBaseScreen;
++import appeng.core.AELog;
++import appeng.integration.modules.jeirei.EncodingHelper;
++import appeng.menu.AEBaseMenu;
++
++/**
++ * Recipe to encode as soon as the pattern encoding terminal is open. Set when a JEI "+" is pressed in another terminal
++ * of the universal terminal; applied with AE2's own {@link EncodingHelper} to the first new pattern encoding menu, and
++ * dropped after a short timeout or when anything else is going on.
++ */
++@Mod.EventBusSubscriber(modid = AE2wtlib.MOD_NAME, value = Dist.CLIENT)
++public final class PatternEncodeRequest {
++    private static final int TIMEOUT_TICKS = 100;
++    /** let the client item repository arrive first: AE2 uses it to pick the best ingredient */
++    private static final int SETTLE_TICKS = 3;
++
++    private static Request pending;
++
++    private PatternEncodeRequest() {
++    }
++
++    private record Request(int originMenuId, @Nullable Recipe<?> craftingRecipe, List<List<GenericStack>> inputs,
++            List<GenericStack> outputs, Predicate<ItemStack> visible, int[] ticks) {
++    }
++
++    /** Ask to encode a crafting recipe (stonecutting/smithing/crafting) once the encoder is open. */
++    public static void requestCrafting(AbstractContainerMenu origin, Recipe<?> recipe, List<List<GenericStack>> inputs,
++            Predicate<ItemStack> visible) {
++        pending = new Request(origin.containerId, recipe, inputs, List.of(), visible, new int[2]);
++    }
++
++    /** Ask to encode a processing recipe once the encoder is open. */
++    public static void requestProcessing(AbstractContainerMenu origin, List<List<GenericStack>> inputs,
++            List<GenericStack> outputs) {
++        pending = new Request(origin.containerId, null, inputs, outputs, stack -> true, new int[2]);
++    }
++
++    public static void cancel() {
++        pending = null;
++    }
++
++    @SubscribeEvent
++    public static void tick(TickEvent.ClientTickEvent event) {
++        Request request = pending;
++        if (event.phase != TickEvent.Phase.END || request == null)
++            return;
++        if (++request.ticks()[0] > TIMEOUT_TICKS) {
++            pending = null;
++            return;
++        }
++
++        Screen screen = Minecraft.getInstance().screen;
++        // only a pattern encoding menu that is not the menu the request came from; anything else keeps waiting
++        if (!(screen instanceof AEBaseScreen<?> aeScreen) || !(aeScreen.getMenu() instanceof WETMenu menu)
++                || ((AEBaseMenu) menu).containerId == request.originMenuId() || menu.getClientRepo() == null)
++            return;
++        if (++request.ticks()[1] < SETTLE_TICKS)
++            return;
++
++        pending = null;
++        try {
++            if (request.craftingRecipe() != null)
++                EncodingHelper.encodeCraftingRecipe(menu, request.craftingRecipe(), request.inputs(),
++                        request.visible());
++            else
++                EncodingHelper.encodeProcessingRecipe(menu, request.inputs(), request.outputs());
++        } catch (RuntimeException e) {
++            AELog.warn("ae2wtlib could not encode the pending JEI recipe: %s", e);
++        }
++    }
++}
 diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalSizing.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalSizing.java
 new file mode 100644
 index 0000000..f406308
@@ -95,10 +193,10 @@ index 0000000..f406308
 +}
 diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
 new file mode 100644
-index 0000000..c2df3d5
+index 0000000..b381195
 --- /dev/null
 +++ b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
-@@ -0,0 +1,155 @@
+@@ -0,0 +1,182 @@
 +package de.mari_023.ae2wtlib.client;
 +
 +import java.lang.reflect.Field;
@@ -180,27 +278,54 @@ index 0000000..c2df3d5
 +        }
 +    }
 +
-+    private static String currentTerminal(AEBaseScreen<?> screen, List<String> installed) {
-+        AEBaseMenu menu = screen.getMenu();
++    /** Terminals installed in the universal terminal that {@code menu} belongs to; empty if it is not one. */
++    public static List<String> installedTerminals(AEBaseMenu menu) {
++        List<String> installed = new ArrayList<>();
++        if (menu.getTarget() instanceof WTMenuHost host && host.getItemStack().getItem() instanceof ItemWUT)
++            for (String name : WUTHandler.terminalNames)
++                if (WUTHandler.hasTerminal(host.getItemStack(), name))
++                    installed.add(name);
++        return installed;
++    }
++
++    private static String currentTerminal(AEBaseMenu menu, List<String> installed) {
 +        for (String name : installed)
 +            if (WUTHandler.wirelessTerminals.get(name).menuType() == menu.getType())
 +                return name;
 +        return null;
 +    }
 +
-+    private static void switchTo(AEBaseScreen<?> screen, List<String> installed, String target) {
-+        String current = currentTerminal(screen, installed);
-+        if (current == null || current.equals(target))
-+            return;
++    public static boolean canSwitchTo(AEBaseMenu menu, String target) {
++        List<String> installed = installedTerminals(menu);
++        return installed.contains(target) && currentTerminal(menu, installed) != null;
++    }
++
++    /**
++     * Switch the open universal terminal menu to {@code target} with the stock cycle packet only.
++     *
++     * @return false if nothing was sent (not a universal terminal, target not installed, current unknown)
++     */
++    public static boolean switchTo(AEBaseMenu menu, String target) {
++        List<String> installed = installedTerminals(menu);
++        String current = currentTerminal(menu, installed);
++        if (current == null || !installed.contains(target))
++            return false;
++        if (current.equals(target))
++            return true;
 +        int count = installed.size();
 +        int forward = Math.floorMod(installed.indexOf(target) - installed.indexOf(current), count);
-+        // storeState is the same call the cycle button makes before asking the server to switch
-+        ((IUniversalTerminalCapable) screen).storeState();
 +        // the stock server only knows "cycle next/previous": send it as often as needed, shortest direction
 +        boolean backwards = forward > count - forward;
 +        int hops = backwards ? count - forward : forward;
 +        for (int i = 0; i < hops; i++)
 +            ClientNetworkManager.sendToServer(new CycleTerminalPacket(backwards));
++        return true;
++    }
++
++    private static void switchTo(AEBaseScreen<?> screen, String target) {
++        // storeState is the same call the cycle button makes before asking the server to switch
++        ((IUniversalTerminalCapable) screen).storeState();
++        switchTo(screen.getMenu(), target);
 +    }
 +
 +    private static final class TabButton extends Button implements ITooltip {
@@ -210,7 +335,7 @@ index 0000000..c2df3d5
 +        private final ItemStack icon;
 +
 +        TabButton(AEBaseScreen<?> screen, String name, List<String> installed) {
-+            super(0, 0, 16, 16, Component.empty(), btn -> switchTo(screen, installed, name), Button.DEFAULT_NARRATION);
++            super(0, 0, 16, 16, Component.empty(), btn -> switchTo(screen, name), Button.DEFAULT_NARRATION);
 +            this.screen = screen;
 +            this.name = name;
 +            this.installed = installed;
@@ -219,7 +344,7 @@ index 0000000..c2df3d5
 +        }
 +
 +        private boolean active() {
-+            return name.equals(currentTerminal(screen, installed));
++            return name.equals(currentTerminal(screen.getMenu(), installed));
 +        }
 +
 +        @Override
@@ -356,6 +481,211 @@ index 0000000..796b7c0
 +        }
 +    }
 +}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/reijei/EncodeInPatternTerminalTransfer.java b/src/main/java/de/mari_023/ae2wtlib/reijei/EncodeInPatternTerminalTransfer.java
+new file mode 100644
+index 0000000..75916b6
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/reijei/EncodeInPatternTerminalTransfer.java
+@@ -0,0 +1,151 @@
++package de.mari_023.ae2wtlib.reijei;
++
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Objects;
++import java.util.Optional;
++
++import org.jetbrains.annotations.Nullable;
++
++import net.minecraft.ChatFormatting;
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.network.chat.Component;
++import net.minecraft.world.entity.player.Player;
++import net.minecraft.world.inventory.AbstractContainerMenu;
++import net.minecraft.world.inventory.MenuType;
++import net.minecraft.world.item.crafting.CraftingRecipe;
++import net.minecraft.world.item.crafting.Recipe;
++
++import de.mari_023.ae2wtlib.client.PatternEncodeRequest;
++import de.mari_023.ae2wtlib.client.TerminalTabs;
++import mezz.jei.api.constants.VanillaTypes;
++import mezz.jei.api.gui.ingredient.IRecipeSlotView;
++import mezz.jei.api.gui.ingredient.IRecipeSlotsView;
++import mezz.jei.api.recipe.RecipeType;
++import mezz.jei.api.recipe.transfer.IRecipeTransferError;
++import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
++import mezz.jei.api.recipe.transfer.IRecipeTransferHandlerHelper;
++
++import appeng.api.stacks.GenericStack;
++import appeng.core.localization.ItemModText;
++import appeng.integration.modules.jei.GenericEntryStackHelper;
++import appeng.integration.modules.jeirei.EncodingHelper;
++import appeng.menu.AEBaseMenu;
++
++/**
++ * JEI "+" for the other terminals of a universal terminal: switches to the pattern encoding terminal (stock cycle
++ * packet) and encodes the recipe there once its menu is open, like AE2's own encoding handler does on the encoder.
++ */
++public class EncodeInPatternTerminalTransfer<C extends AbstractContainerMenu> implements IRecipeTransferHandler<C, Object> {
++    private static final String ENCODER = "pattern_encoding";
++
++    private final Class<C> menuClass;
++    private final Optional<MenuType<C>> menuType;
++    private final IRecipeTransferHandlerHelper helper;
++    @Nullable
++    private final IRecipeTransferHandler<C, CraftingRecipe> fallback;
++
++    /**
++     * @param fallback used when the menu is not a universal terminal with an encoder (e.g. a plain wireless crafting
++     *                 terminal), so that case behaves as before
++     */
++    public EncodeInPatternTerminalTransfer(Class<C> menuClass, Optional<MenuType<C>> menuType,
++            IRecipeTransferHandlerHelper helper,
++            @Nullable IRecipeTransferHandler<C, CraftingRecipe> fallback) {
++        this.menuClass = menuClass;
++        this.menuType = menuType;
++        this.helper = helper;
++        this.fallback = fallback;
++    }
++
++    @Override
++    public Class<? extends C> getContainerClass() {
++        return menuClass;
++    }
++
++    @Override
++    public Optional<MenuType<C>> getMenuType() {
++        return menuType;
++    }
++
++    @Override
++    public RecipeType<Object> getRecipeType() {
++        return null; // registered per recipe type or as universal handler
++    }
++
++    @Override
++    @Nullable
++    public IRecipeTransferError transferRecipe(C menu, Object recipeBase, IRecipeSlotsView slotsView, Player player,
++            boolean maxTransfer, boolean doTransfer) {
++        if (!(menu instanceof AEBaseMenu aeMenu) || !TerminalTabs.canSwitchTo(aeMenu, ENCODER)) {
++            if (fallback != null && recipeBase instanceof CraftingRecipe crafting)
++                return fallback.transferRecipe(menu, crafting, slotsView, player, maxTransfer, doTransfer);
++            return helper.createInternalError(); // no button
++        }
++
++        // Shift on a crafting-table recipe = AE2's own crafting grid fill (stock behaviour, incl. its previews)
++        if ((maxTransfer || Screen.hasShiftDown()) && fallback != null && recipeBase instanceof CraftingRecipe crafting)
++            return fallback.transferRecipe(menu, crafting, slotsView, player, maxTransfer, doTransfer);
++
++        Recipe<?> recipe = recipeBase instanceof Recipe<?> r ? r : null;
++        boolean craftingRecipe = EncodingHelper.isSupportedCraftingRecipe(recipe);
++        if (craftingRecipe && recipe != null && !recipe.canCraftInDimensions(3, 3))
++            return helper.createUserErrorWithTooltip(ItemModText.RECIPE_TOO_LARGE.text());
++        if (!doTransfer) {
++            List<Component> lines = new ArrayList<>();
++            lines.add(Component.translatable("gui.ae2wtlib.jei_encode.tooltip"));
++            if (craftingRecipe && fallback != null)
++                lines.add(Component.translatable("gui.ae2wtlib.jei_encode.shift_grid").withStyle(ChatFormatting.GRAY));
++            return new TooltipOnly(lines);
++        }
++
++        if (craftingRecipe)
++            PatternEncodeRequest.requestCrafting(menu, recipe, craftingInputs(slotsView),
++                    stack -> appeng.integration.modules.jei.JEIPlugin.instance().getIngredientVisibility()
++                            .isIngredientVisible(VanillaTypes.ITEM_STACK, stack));
++        else
++            PatternEncodeRequest.requestProcessing(menu, GenericEntryStackHelper.ofInputs(slotsView),
++                    GenericEntryStackHelper.ofOutputs(slotsView));
++        if (!TerminalTabs.switchTo(aeMenu, ENCODER)) {
++            PatternEncodeRequest.cancel();
++            return helper.createUserErrorWithTooltip(Component.literal("Could not switch to the pattern encoding terminal"));
++        }
++        return null;
++    }
++
++    /** same slot reading as AE2's EncodePatternTransferHandler, taken now because the slot views go away later */
++    private static List<List<GenericStack>> craftingInputs(IRecipeSlotsView slotsView) {
++        List<IRecipeSlotView> slots = slotsView.getSlotViews();
++        List<List<GenericStack>> result = new ArrayList<>(9);
++        for (int i = 0; i < 9; i++) {
++            if (i < slots.size())
++                result.add(slots.get(i).getIngredients(VanillaTypes.ITEM_STACK).map(GenericStack::fromItemStack)
++                        .filter(Objects::nonNull).toList());
++            else
++                result.add(Collections.emptyList());
++        }
++        return result;
++    }
++
++    /** cosmetic "error": the button stays usable, hovering it shows the tooltip */
++    private record TooltipOnly(List<Component> lines) implements IRecipeTransferError {
++        @Override
++        public Type getType() {
++            return Type.COSMETIC;
++        }
++
++        @Override
++        public int getButtonHighlightColor() {
++            return 0;
++        }
++
++        @Override
++        public void showError(GuiGraphics guiGraphics, int mouseX, int mouseY, IRecipeSlotsView recipeSlotsView,
++                int recipeX, int recipeY) {
++            guiGraphics.renderComponentTooltip(Minecraft.getInstance().font, lines, mouseX, mouseY);
++        }
++    }
++}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/reijei/JEIPlugin.java b/src/main/java/de/mari_023/ae2wtlib/reijei/JEIPlugin.java
+index 659343f..8f00ad0 100644
+--- a/src/main/java/de/mari_023/ae2wtlib/reijei/JEIPlugin.java
++++ b/src/main/java/de/mari_023/ae2wtlib/reijei/JEIPlugin.java
+@@ -1,6 +1,9 @@
+ package de.mari_023.ae2wtlib.reijei;
+ 
++import java.util.Optional;
++
+ import net.minecraft.resources.ResourceLocation;
++import net.minecraft.world.inventory.AbstractContainerMenu;
+ 
+ import de.mari_023.ae2wtlib.AE2wtlib;
+ import de.mari_023.ae2wtlib.wct.WCTMenu;
+@@ -10,6 +13,7 @@ import mezz.jei.api.IModPlugin;
+ import mezz.jei.api.JeiPlugin;
+ import mezz.jei.api.constants.RecipeTypes;
+ import mezz.jei.api.registration.IRecipeCatalystRegistration;
++import mezz.jei.api.recipe.transfer.IRecipeTransferHandler;
+ import mezz.jei.api.registration.IRecipeTransferRegistration;
+ 
+ import appeng.integration.modules.jei.transfer.EncodePatternTransferHandler;
+@@ -26,9 +30,22 @@ public class JEIPlugin implements IModPlugin {
+ 
+     @Override
+     public void registerRecipeTransferHandlers(IRecipeTransferRegistration registration) {
+-        registration.addRecipeTransferHandler(
+-                new UseCraftingRecipeTransfer<>(WCTMenu.class, WCTMenu.TYPE, registration.getTransferHelper()),
+-                RecipeTypes.CRAFTING);
++        var helper = registration.getTransferHelper();
++        // "+" on the crafting terminal and the extended pattern access terminal encodes in the pattern encoding
++        // terminal; a crafting terminal without an encoder keeps AE2's crafting grid fill
++        var wctEncode = new EncodeInPatternTerminalTransfer<>(WCTMenu.class, Optional.of(WCTMenu.TYPE), helper,
++                new UseCraftingRecipeTransfer<>(WCTMenu.class, WCTMenu.TYPE, helper));
++        registration.addRecipeTransferHandler((IRecipeTransferHandler) wctEncode, RecipeTypes.CRAFTING);
++        registration.addUniversalRecipeTransferHandler((IRecipeTransferHandler) wctEncode);
++        try {
++            Class<? extends AbstractContainerMenu> exPat = Class
++                    .forName("com.glodblock.github.extendedae.xmod.wt.ContainerUWirelessExPAT")
++                    .asSubclass(AbstractContainerMenu.class);
++            registration.addUniversalRecipeTransferHandler((IRecipeTransferHandler) new EncodeInPatternTerminalTransfer(
++                    exPat, Optional.empty(), helper, null));
++        } catch (ClassNotFoundException ignored) {
++            // ExtendedAE not installed
++        }
+         registration.addUniversalRecipeTransferHandler(
+                 new EncodePatternTransferHandler<>(WETMenu.TYPE, WETMenu.class, registration.getTransferHelper()));
+     }
 diff --git a/src/main/resources/ae2wtlib.mixins.json b/src/main/resources/ae2wtlib.mixins.json
 index 6ebca17..692b2f9 100644
 --- a/src/main/resources/ae2wtlib.mixins.json
@@ -373,3 +703,16 @@ index 6ebca17..692b2f9 100644
    ],
    "injectors": {
      "defaultRequire": 1
+diff --git a/src/main/resources/assets/ae2wtlib/lang/en_us.json b/src/main/resources/assets/ae2wtlib/lang/en_us.json
+index a82eded..0e821d4 100644
+--- a/src/main/resources/assets/ae2wtlib/lang/en_us.json
++++ b/src/main/resources/assets/ae2wtlib/lang/en_us.json
+@@ -14,6 +14,8 @@
+   "gui.ae2wtlib.magnetcard.desc.me": "Pickup to ME",
+   "gui.ae2wtlib.magnetcard.desc.me_no_magnet": "Magnet Off, Pickup to ME",
+   "gui.ae2wtlib.cycle_terminal.desc": "Open next Terminal",
++  "gui.ae2wtlib.jei_encode.tooltip": "Encode in the Pattern Encoding Terminal",
++  "gui.ae2wtlib.jei_encode.shift_grid": "Shift-click: fill the crafting grid instead",
+   "gui.ae2wtlib.magnetcard.hotkey": "Magnet Card: ",
+   "gui.ae2wtlib.restock": "Restock: ",
+   "gui.ae2wtlib.off": "Off",
