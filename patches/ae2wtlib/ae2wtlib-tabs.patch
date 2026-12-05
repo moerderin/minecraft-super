@@ -1,0 +1,173 @@
+diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
+new file mode 100644
+index 0000000..497985a
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
+@@ -0,0 +1,167 @@
++package de.mari_023.ae2wtlib.client;
++
++import java.util.ArrayList;
++import java.util.HashMap;
++import java.util.List;
++import java.util.Map;
++
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.gui.GuiGraphics;
++import net.minecraft.client.gui.components.AbstractWidget;
++import net.minecraft.client.gui.components.events.GuiEventListener;
++import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.world.item.Item;
++import net.minecraft.world.item.ItemStack;
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.client.event.ScreenEvent;
++import net.minecraftforge.eventbus.api.SubscribeEvent;
++import net.minecraftforge.fml.common.Mod;
++
++import de.mari_023.ae2wtlib.AE2wtlib;
++import de.mari_023.ae2wtlib.networking.ClientNetworkManager;
++import de.mari_023.ae2wtlib.networking.c2s.CycleTerminalPacket;
++import de.mari_023.ae2wtlib.terminal.WTMenuHost;
++import de.mari_023.ae2wtlib.wut.CycleTerminalButton;
++import de.mari_023.ae2wtlib.wut.IUniversalTerminalCapable;
++import de.mari_023.ae2wtlib.wut.ItemWUT;
++import de.mari_023.ae2wtlib.wut.WUTHandler;
++
++import appeng.client.gui.AEBaseScreen;
++import appeng.menu.AEBaseMenu;
++
++/**
++ * Draws one tab per installed terminal left of every universal terminal screen and switches directly when a tab is
++ * clicked. Works only with the existing server packet: the click sends {@link CycleTerminalPacket} the number of times
++ * needed to reach the target (shortest direction), so the server needs no changes.
++ */
++@Mod.EventBusSubscriber(modid = AE2wtlib.MOD_NAME, value = Dist.CLIENT)
++public final class TerminalTabs {
++    private static final int TAB_SIZE = 24;
++    private static final int TAB_STEP = 26;
++    private static final int TAB_TOP = 8;
++
++    private static final Map<String, ItemStack> ICONS = new HashMap<>();
++
++    private TerminalTabs() {
++    }
++
++    private record Layout(AEBaseScreen<?> screen, List<String> installed, String current, int x, int y) {
++    }
++
++    private static Layout layout(Object screenObject) {
++        if (!(screenObject instanceof AEBaseScreen<?> screen) || !(screenObject instanceof IUniversalTerminalCapable))
++            return null;
++
++        boolean hasCycleButton = false;
++        int edge = screen.getGuiLeft();
++        for (GuiEventListener child : screen.children()) {
++            if (child instanceof CycleTerminalButton)
++                hasCycleButton = true;
++            // only widgets right next to the GUI (the toolbar column); unpositioned widgets sit at x=0
++            if (child instanceof AbstractWidget widget && widget.visible
++                    && widget.getX() + widget.getWidth() <= screen.getGuiLeft() + 2
++                    && widget.getX() > screen.getGuiLeft() - 60)
++                edge = Math.min(edge, widget.getX());
++        }
++        if (!hasCycleButton)
++            return null;
++
++        LocalPlayer player = Minecraft.getInstance().player;
++        AEBaseMenu menu = screen.getMenu();
++        if (player == null)
++            return null;
++        // the menu already holds its host; locate() would build a new one every frame
++        WTMenuHost host = menu.getTarget() instanceof WTMenuHost h ? h
++                : menu.getLocator() == null ? null : menu.getLocator().locate(player, WTMenuHost.class);
++        if (host == null || !(host.getItemStack().getItem() instanceof ItemWUT))
++            return null;
++        ItemStack stack = host.getItemStack();
++
++        List<String> installed = new ArrayList<>();
++        String current = null;
++        for (String name : WUTHandler.terminalNames) {
++            if (!WUTHandler.hasTerminal(stack, name))
++                continue;
++            installed.add(name);
++            if (current == null && WUTHandler.wirelessTerminals.get(name).menuType() == menu.getType())
++                current = name;
++        }
++        if (installed.size() < 2)
++            return null;
++        if (current == null)
++            current = WUTHandler.getCurrentTerminal(stack);
++
++        int x = Math.max(0, edge - 2 - TAB_SIZE);
++        return new Layout(screen, installed, current, x, screen.getGuiTop() + TAB_TOP);
++    }
++
++    private static ItemStack icon(String name) {
++        return ICONS.computeIfAbsent(name, n -> {
++            Object item = WUTHandler.wirelessTerminals.get(n).item();
++            return item instanceof Item i ? new ItemStack(i) : ItemStack.EMPTY;
++        });
++    }
++
++    private static int tabAt(Layout layout, double mouseX, double mouseY) {
++        if (mouseX < layout.x() || mouseX >= layout.x() + TAB_SIZE)
++            return -1;
++        for (int i = 0; i < layout.installed().size(); i++) {
++            int top = layout.y() + i * TAB_STEP;
++            if (mouseY >= top && mouseY < top + TAB_SIZE)
++                return i;
++        }
++        return -1;
++    }
++
++    @SubscribeEvent
++    public static void render(ScreenEvent.Render.Post event) {
++        Layout layout = layout(event.getScreen());
++        if (layout == null)
++            return;
++
++        GuiGraphics graphics = event.getGuiGraphics();
++        int hovered = tabAt(layout, event.getMouseX(), event.getMouseY());
++        for (int i = 0; i < layout.installed().size(); i++) {
++            String name = layout.installed().get(i);
++            boolean active = name.equals(layout.current());
++            int x = layout.x();
++            int y = layout.y() + i * TAB_STEP;
++            graphics.fill(x, y, x + TAB_SIZE, y + TAB_SIZE, active ? 0xFFFFFFFF : 0xFF000000);
++            graphics.fill(x + 1, y + 1, x + TAB_SIZE - 1, y + TAB_SIZE - 1,
++                    active ? 0xFFC6C6C6 : i == hovered ? 0xFF9A9A9A : 0xFF6B6B6B);
++            graphics.renderItem(icon(name), x + 4, y + 4);
++        }
++
++        if (hovered >= 0) {
++            graphics.renderComponentTooltip(Minecraft.getInstance().font,
++                    List.of(icon(layout.installed().get(hovered)).getHoverName()), event.getMouseX(),
++                    event.getMouseY());
++        }
++    }
++
++    @SubscribeEvent
++    public static void click(ScreenEvent.MouseButtonPressed.Pre event) {
++        if (event.getButton() != 0)
++            return;
++        Layout layout = layout(event.getScreen());
++        if (layout == null)
++            return;
++        int target = tabAt(layout, event.getMouseX(), event.getMouseY());
++        if (target < 0)
++            return;
++        event.setCanceled(true);
++
++        int count = layout.installed().size();
++        int forward = Math.floorMod(target - layout.installed().indexOf(layout.current()), count);
++        if (forward == 0 || !layout.installed().contains(layout.current()))
++            return;
++
++        // storeState is the same call the cycle button makes before asking the server to switch
++        ((IUniversalTerminalCapable) layout.screen()).storeState();
++        // the stock server only knows "cycle next/previous": send it as often as needed, shortest direction
++        boolean backwards = forward > count - forward;
++        int hops = backwards ? count - forward : forward;
++        for (int i = 0; i < hops; i++)
++            ClientNetworkManager.sendToServer(new CycleTerminalPacket(backwards));
++    }
++}

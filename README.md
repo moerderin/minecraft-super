@@ -17,6 +17,8 @@ The commands below show `main`; use the branch listed here for each project.
 |---|---|
 | `patches/compactmekanismmachines` | Server-only fix for Compact Mekanism Machines 0.1.9 (jar plus notes) |
 | `patches/appliedenhancements` | Client fix for the AE2 Crafting Tree crash with Applied Enhancements 1.1.2 (jar plus notes) |
+| `patches/ae2wtlib` | CLIENT ONLY: terminal tabs for the wireless terminal, replaces stock ae2wtlib 15.3.3 (jar, source patch, notes) |
+| `patches/extendedae_plus` | CLIENT ONLY: pattern search filter toggle, replaces stock ExtendedAE Plus 1.6.3 (jar, source patch, notes) |
 
 ## Commands (run from the repo root)
 
