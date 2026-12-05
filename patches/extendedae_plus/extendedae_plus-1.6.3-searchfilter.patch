@@ -1,0 +1,303 @@
+diff --git a/src/main/java/com/extendedae_plus/config/ModConfig.java b/src/main/java/com/extendedae_plus/config/ModConfig.java
+index 39c128b4..f2088195 100644
+--- a/src/main/java/com/extendedae_plus/config/ModConfig.java
++++ b/src/main/java/com/extendedae_plus/config/ModConfig.java
+@@ -107,6 +107,27 @@ public final class ModConfig {
+     })
+     public boolean showEncoderPatternPlayer = true;
+ 
++    /** Updates and immediately saves the client-only pattern terminal search filter mode. */
++    @SuppressWarnings("unchecked")
++    public static void setPatternTerminalOnlyShowMatchingPatterns(boolean onlyMatching) {
++        synchronized (lock) {
++            if (INSTANCE == null || configHolder == null) {
++                return;
++            }
++            ConfigValue<Boolean> value = (ConfigValue<Boolean>) configHolder.getValueMap()
++                    .get("patternTerminalOnlyShowMatchingPatternsDefault");
++            value.set(onlyMatching);
++            ConfigIO.saveClientValues(configHolder);
++        }
++    }
++
++    @Configurable
++    @Configurable.Comment(value = {
++            "样板终端搜索时是否只显示匹配的样板（false 则显示匹配样板所在供应器的全部样板）",
++            "可通过样板终端左侧工具栏按钮即时切换并自动保存，仅影响客户端显示"
++    })
++    public boolean patternTerminalOnlyShowMatchingPatternsDefault = false;
++
+     @Configurable
+     @Configurable.Comment(value = {
+             "样板终端默认是否显示槽位",
+diff --git a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
+index 86c52df5..19892eec 100644
+--- a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
++++ b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
+@@ -5,6 +5,7 @@ import appeng.api.implementations.blockentities.PatternContainerGroup;
+ import appeng.client.gui.AEBaseScreen;
+ import appeng.client.gui.Icon;
+ import appeng.client.gui.me.patternaccess.PatternContainerRecord;
++import appeng.client.gui.me.patternaccess.PatternSlot;
+ import appeng.client.gui.style.ScreenStyle;
+ import appeng.client.gui.widgets.AETextField;
+ import appeng.client.gui.widgets.IconButton;
+@@ -24,6 +25,7 @@ import com.google.common.collect.HashMultimap;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.components.Tooltip;
++import net.minecraft.client.renderer.Rect2i;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.network.chat.Component;
+@@ -42,6 +44,8 @@ import com.extendedae_plus.mixin.extendedae.accessor.GuiExPatternTerminalSlotsRo
+ import java.lang.reflect.Constructor;
+ import java.util.ArrayList;
+ import java.util.HashMap;
++import java.util.IdentityHashMap;
++import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+ 
+@@ -73,12 +77,18 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+     @Unique private final Map<Integer, Button> openUIButtons = new HashMap<>();
+     @Unique private IconButton eap$toggleSlotsButton;
+     @Unique private IconButton eap$mergeEmptySlotsButton;
++    @Unique private IconButton eap$searchFilterButton;
+ 
+     @Unique private static Boolean eap$lastShowSlotsState = null;
+     @Unique private static Boolean eap$lastMergeEmptySlotsState = null;
++    @Unique private static Boolean eap$lastOnlyMatchingState = null;
+ 
+     @Unique private boolean eap$showSlots = true;
+     @Unique private boolean eap$mergeEmptySlots = true;
++    /** true: while searching, show only the matching pattern slots of each provider. */
++    @Unique private boolean eap$onlyMatching = false;
++    /** Filtered SlotsRow -> real inventory slot indices shown in that row (identity keyed). */
++    @Unique private final IdentityHashMap<Object, int[]> eap$rowSlotIndices = new IdentityHashMap<>();
+     @Unique private long currentlyChoicePatterProvider = -1; // 当前选择的样板供应器ID
+ 
+     // 按钮更新/缓存状态，避免每帧重建
+@@ -198,6 +208,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+         if (eap$lastMergeEmptySlotsState == null) {
+             eap$lastMergeEmptySlotsState = ModConfig.INSTANCE.patternTerminalMergeEmptySlotsDefault;
+         }
++        if (eap$lastOnlyMatchingState == null) {
++            eap$lastOnlyMatchingState = ModConfig.INSTANCE.patternTerminalOnlyShowMatchingPatternsDefault;
++        }
++        this.eap$onlyMatching = eap$lastOnlyMatchingState;
+         this.eap$showSlots = eap$lastShowSlotsState;
+         this.eap$mergeEmptySlots = eap$lastMergeEmptySlotsState;
+ 
+@@ -231,6 +245,22 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+             }
+         };
+ 
++        // 搜索结果过滤模式按钮：仅显示匹配的样板 / 显示匹配样板所在机器的全部样板
++        this.eap$searchFilterButton = new IconButton((b) -> {
++            this.eap$onlyMatching = !this.eap$onlyMatching;
++            eap$lastOnlyMatchingState = this.eap$onlyMatching;
++            ModConfig.setPatternTerminalOnlyShowMatchingPatterns(this.eap$onlyMatching);
++            this.buttonsDirty = true;
++            this.refreshList();
++            this.resetScrollbar();
++        }) {
++            @Override
++            protected Icon getIcon() {
++                return eap$onlyMatching ? Icon.VIEW_MODE_STORED : Icon.VIEW_MODE_ALL;
++            }
++        };
++        this.eap$searchFilterButton.setTooltip(eap$searchFilterTooltip());
++
+         // 设置按钮提示文本
+         this.eap$toggleSlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.toggle_slots")));
+         this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.merge_empty_slots")));
+@@ -238,6 +268,136 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+         // 添加到左侧工具栏
+         this.addToLeftToolbar(this.eap$toggleSlotsButton);
+         this.addToLeftToolbar(this.eap$mergeEmptySlotsButton);
++        this.addToLeftToolbar(this.eap$searchFilterButton);
++    }
++
++    @Unique
++    private Tooltip eap$searchFilterTooltip() {
++        String current = this.eap$onlyMatching
++                ? "gui.expatternprovider.search_only_matching"
++                : "gui.expatternprovider.search_whole_machine";
++        String other = this.eap$onlyMatching
++                ? "gui.expatternprovider.search_whole_machine"
++                : "gui.expatternprovider.search_only_matching";
++        return Tooltip.create(Component.translatable(current)
++                .append(Component.literal("\n"))
++                .append(Component.translatable("gui.expatternprovider.search_click_to_switch", Component.translatable(other))
++                        .withStyle(net.minecraft.ChatFormatting.GRAY)));
++    }
++
++    /** True when either search box has text. */
++    @Unique
++    private boolean eap$searchActive() {
++        return (this.searchOutField != null && !this.searchOutField.getValue().isEmpty())
++                || (this.searchInField != null && !this.searchInField.getValue().isEmpty());
++    }
++
++    /**
++     * 在 only-matching 模式下，把每个供应器的 SlotsRow 压缩为仅包含匹配槽位的行。
++     * 名称匹配但没有任何槽位匹配的供应器保持原样（否则整个供应器会消失）。
++     */
++    @Unique
++    @SuppressWarnings("unchecked")
++    private void eap$filterRowsToMatchingSlots() {
++        ArrayList<Object> oldRows = (ArrayList<Object>) rows;
++        ArrayList<Object> newRows = new ArrayList<>();
++        HashMap<Integer, HighlightButton> newHighlightBtns = new HashMap<>();
++        int i = 0;
++        while (i < oldRows.size()) {
++            Object row = oldRows.get(i);
++            if (!eap$isSlotsRow(row)) {
++                newRows.add(row);
++                i++;
++                continue;
++            }
++            PatternContainerRecord container = ((GuiExPatternTerminalSlotsRowAccessor) row).getContainer();
++            int end = i;
++            while (end < oldRows.size()
++                    && eap$isSlotsRow(oldRows.get(end))
++                    && ((GuiExPatternTerminalSlotsRowAccessor) oldRows.get(end)).getContainer() == container) {
++                end++;
++            }
++            var inv = container.getInventory();
++            ArrayList<Integer> hits = new ArrayList<>();
++            for (int k = 0; k < inv.size(); k++) {
++                ItemStack stack = inv.getStackInSlot(k);
++                if (!stack.isEmpty() && this.matchedStack.contains(stack)) {
++                    hits.add(k);
++                }
++            }
++            int newStart = newRows.size();
++            ArrayList<Object> chunkRows = new ArrayList<>();
++            ArrayList<int[]> chunkIdx = new ArrayList<>();
++            for (int c = 0; c < hits.size(); c += 9) {
++                int n = Math.min(9, hits.size() - c);
++                int[] idx = new int[n];
++                for (int q = 0; q < n; q++) {
++                    idx[q] = hits.get(c + q);
++                }
++                // offset 0 keeps the vanilla drawFG's PatternSlot(offset + col) reads inside the inventory
++                Object r = eap$createSlotsRow(container, 0, n);
++                if (r == null) {
++                    chunkRows = null;
++                    break;
++                }
++                chunkRows.add(r);
++                chunkIdx.add(idx);
++            }
++            if (chunkRows == null || chunkRows.isEmpty()) {
++                for (int k = i; k < end; k++) {
++                    newRows.add(oldRows.get(k));
++                }
++            } else {
++                for (int k = 0; k < chunkRows.size(); k++) {
++                    this.eap$rowSlotIndices.put(chunkRows.get(k), chunkIdx.get(k));
++                    newRows.add(chunkRows.get(k));
++                }
++            }
++            if (highlightBtns.containsKey(i)) {
++                newHighlightBtns.put(newStart, highlightBtns.get(i));
++            }
++            i = end;
++        }
++        oldRows.clear();
++        oldRows.addAll(newRows);
++        highlightBtns.clear();
++        highlightBtns.putAll(newHighlightBtns);
++        this.resetScrollbar();
++    }
++
++    @Unique
++    private static boolean eap$isSlotsRow(Object row) {
++        return row.getClass().getName().endsWith(".GuiExPatternTerminal$SlotsRow");
++    }
++
++    /**
++     * drawFG 末尾：用真实槽位下标重建可见行的 PatternSlot（过滤模式下行与槽位下标不再连续）。
++     */
++    @Unique
++    private void eap$rebuildFilteredSlots() {
++        this.menu.slots.removeIf(slot -> slot instanceof PatternSlot);
++        int scroll = scrollbar.getCurrentScroll();
++        for (int i = 0; i < this.visibleRows; i++) {
++            int rowIndex = scroll + i;
++            if (rowIndex >= rows.size()) break;
++            Object row = rows.get(rowIndex);
++            if (!eap$isSlotsRow(row)) continue;
++            GuiExPatternTerminalSlotsRowAccessor accessor = (GuiExPatternTerminalSlotsRowAccessor) row;
++            int[] indices = this.eap$rowSlotIndices.get(row);
++            for (int col = 0; col < accessor.getSlots(); col++) {
++                int slotIndex = indices != null ? indices[col] : accessor.getOffset() + col;
++                this.menu.slots.add(new PatternSlot(accessor.getContainer(), slotIndex, col * 18 + 22, (i + 1) * 18 + 34));
++            }
++        }
++    }
++
++    /** 过滤模式下，原版 drawFG 按连续槽位下标绘制的暗化/高亮不再对应，改由 EAP 末尾的高亮绘制负责。 */
++    @Override
++    protected void fillRect(GuiGraphics guiGraphics, Rect2i rect, int color) {
++        if (!this.eap$rowSlotIndices.isEmpty()) {
++            return;
++        }
++        super.fillRect(guiGraphics, rect, color);
+     }
+ 
+     @Inject(method = "refreshList", at = @At("HEAD"), remap = false)
+@@ -254,6 +414,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+             );
+             this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(tooltip));
+         }
++        if (this.eap$searchFilterButton != null) {
++            this.eap$searchFilterButton.setTooltip(eap$searchFilterTooltip());
++        }
++        this.eap$rowSlotIndices.clear();
+         // 清理并标记需要重建 UI 按钮（但不在此处做重建）
+         this.openUIButtons.values().forEach(this::removeWidget);
+         this.openUIButtons.clear();
+@@ -266,6 +430,16 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+      */
+     @Inject(method = "refreshList", at = @At("TAIL"), remap = false)
+     private void onRefreshListEnd(CallbackInfo ci) {
++        if (this.eap$onlyMatching && this.eap$showSlots && eap$searchActive()) {
++            try {
++                eap$filterRowsToMatchingSlots();
++            } catch (Throwable e) {
++                this.eap$rowSlotIndices.clear();
++                e.printStackTrace();
++            }
++            this.buttonsDirty = true;
++            return;
++        }
+         if (!this.eap$showSlots || this.eap$mergeEmptySlots) {
+             try {
+                 HashMap<Integer, HighlightButton> newHighlightBtns = new HashMap<>();
+@@ -368,6 +542,9 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+      */
+     @Inject(method = "drawFG", at = @At("TAIL"), remap = false)
+     private void eap$afterDrawFG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, CallbackInfo ci) {
++        if (!this.eap$rowSlotIndices.isEmpty()) {
++            eap$rebuildFilteredSlots();
++        }
+         try {
+             int currentScroll = scrollbar.getCurrentScroll();
+             int rowsSize = rows.size();
+diff --git a/src/main/resources/assets/extendedae_plus/lang/en_us.json b/src/main/resources/assets/extendedae_plus/lang/en_us.json
+index 80714ec1..0479b397 100644
+--- a/src/main/resources/assets/extendedae_plus/lang/en_us.json
++++ b/src/main/resources/assets/extendedae_plus/lang/en_us.json
+@@ -4,6 +4,9 @@
+   "gui.expatternprovider.show_slots": "Show Slots",
+   "gui.expatternprovider.merge_empty_slots": "Merge Empty Slots",
+   "gui.expatternprovider.unmerge_empty_slots": "Unmerge Empty Slots",
++  "gui.expatternprovider.search_only_matching": "Only show pattern search results",
++  "gui.expatternprovider.search_whole_machine": "Show all patterns in a machine matching search results",
++  "gui.expatternprovider.search_click_to_switch": "Click to switch to: %s",
+   "gui.expatternprovider.clear_selection": "Clear Selection",
+   "tooltip.extendedae_plus.show_pattern_scaling_controls": "Show Pattern Scaling Controls",
+   "tooltip.extendedae_plus.hide_pattern_scaling_controls": "Hide Pattern Scaling Controls",
