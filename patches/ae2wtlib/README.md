@@ -25,8 +25,8 @@ SHA-256 of `ae2wtlib-15.3.3-forge-tabs.jar`:
 ## Status
 
 - Earlier versions were checked in game by the user.
-- This latest version (tabs moved to the top of the toolbar) is installed on the author's client but
-  has not yet been seen in game.
+- This latest version (SHA-256 `c5afd746...`, tabs at the top of the toolbar) is verified in game by the
+  user on 2026-12-05. The tabs stay put.
 
 ## Install
 
