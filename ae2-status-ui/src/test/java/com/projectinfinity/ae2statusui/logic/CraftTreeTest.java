@@ -129,6 +129,38 @@ class CraftTreeTest {
         assertFalse(CraftTree.undecided(later, NOW + 60_000));
     }
 
+    private static List<String> keys(List<CraftTree.Node<String>> nodes) {
+        return nodes.stream().map(CraftTree.Node::key).toList();
+    }
+
+    @Test
+    void searchKeepsTheLinesAboveAMatch() {
+        var nodes = CraftTree.build("top", List.of(recipe("top", "l", "r"), recipe("l", "ore"), recipe("r", "sand")),
+                List.of(), NOW);
+        assertEquals(List.of("top", "r", "sand"), keys(CraftTree.filter(nodes, false, "sand"::equals)));
+        assertEquals(List.of("top", "l"), keys(CraftTree.filter(nodes, false, "l"::equals)));
+        assertEquals(List.of(), keys(CraftTree.filter(nodes, false, "glass"::equals)));
+        assertEquals(keys(nodes), keys(CraftTree.filter(nodes, false, k -> true)));
+    }
+
+    @Test
+    void hidingFinishedKeepsThePathToWhatIsStillLive() {
+        Row<String> done = row("done", 0, 0, LONG_AGO);
+        done.finished = true;
+        var nodes = CraftTree.build("top", List.of(recipe("top", "mid", "done"), recipe("mid", "ore")),
+                List.of(done, row("ore", 5, 0, LONG_AGO)), NOW);
+        // top and mid are not tracked by the job but lead to the ore; the finished item goes.
+        assertEquals(List.of("top", "mid", "ore"), keys(CraftTree.filter(nodes, true, k -> true)));
+        assertEquals(List.of(), keys(CraftTree.filter(nodes, true, "done"::equals)));
+    }
+
+    @Test
+    void hidingFinishedKeepsARepeatThatLeadsToSomethingStuck() {
+        var nodes = CraftTree.build("top", List.of(recipe("top", "x", "a"), recipe("a", "x"), recipe("x", "ore")),
+                List.of(row("ore", 5, 0, LONG_AGO)), NOW);
+        assertEquals(List.of("top", "x", "ore", "a", "x"), keys(CraftTree.filter(nodes, true, k -> true)));
+    }
+
     @Test
     void walkReturnsOnlyRecipesUnderTheItemNearestFirst() {
         var far = recipe("ingot", "ore");

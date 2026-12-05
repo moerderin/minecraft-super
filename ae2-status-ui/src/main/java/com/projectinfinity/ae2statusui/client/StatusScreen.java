@@ -112,6 +112,8 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     @Nullable
     private TreeState tree;
     private List<CraftTree.Node<AEKey>> treeNodes = new ArrayList<>();
+    private List<CraftTree.Node<AEKey>> treeShown = new ArrayList<>(); // treeNodes under the search and hide filters
+    private String tableSearch = ""; // the table's search text, put back when the tree closes
     private final Smooth treeScroll = new Smooth();
 
     private CpuFilter cpuFilter = CpuFilter.ALL;
@@ -250,7 +252,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         searchBox.setValue(keepSearch);
         searchBox.setResponder(s -> {
             search = s.toLowerCase(Locale.ROOT).trim();
-            rowScroll.target = 0;
+            (tree != null ? treeScroll : rowScroll).target = 0;
         });
         search = keepSearch.toLowerCase(Locale.ROOT).trim();
         addRenderableWidget(searchBox);
@@ -379,12 +381,16 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             if (hideFinished && r.finished) {
                 continue;
             }
-            if (!search.isEmpty() && !nameOf(r.key).toLowerCase(Locale.ROOT).contains(search)
-                    && !r.key.getModId().toLowerCase(Locale.ROOT).contains(search)) {
+            if (!matchesSearch(r.key)) {
                 continue;
             }
             visible.add(r);
         }
+    }
+
+    private boolean matchesSearch(AEKey key) {
+        return search.isEmpty() || nameOf(key).toLowerCase(Locale.ROOT).contains(search)
+                || key.getModId().toLowerCase(Locale.ROOT).contains(search);
     }
 
     private double rowMaxScroll() {
@@ -891,11 +897,16 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     private void openTree(AEKey key) {
         tree = TreeState.open(menu.containerId, selectedSerial(), key, System.currentTimeMillis());
         treeNodes = new ArrayList<>();
+        treeShown = new ArrayList<>();
+        // The tree starts unfiltered: a search used to find this item in the table would hide its ingredients.
+        tableSearch = searchBox.getValue();
+        searchBox.setValue("");
         treeScroll.pos = 0;
         treeScroll.target = 0;
     }
 
     private void closeTree() {
+        searchBox.setValue(tableSearch); // before tree is cleared, so the table keeps its scroll position
         tree = null;
         TreeState.close();
     }
@@ -916,10 +927,11 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         TreeReply reply = tree.reply;
         treeNodes = reply == null ? new ArrayList<>()
                 : CraftTree.build(tree.root, reply.recipes(), rec().model.rows(), nowMs);
+        treeShown = CraftTree.filter(treeNodes, hideFinished, this::matchesSearch);
     }
 
     private double treeMaxScroll() {
-        return treeNodes.size() * TREE_ROW_H - (tableBottom - thY - TREE_HEAD_H);
+        return treeShown.size() * TREE_ROW_H - (tableBottom - thY - TREE_HEAD_H);
     }
 
     private boolean onTreeClose(double mx, double my) {
@@ -933,7 +945,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             return null;
         }
         int idx = (int) ((my - top + treeScroll.pos) / TREE_ROW_H);
-        return idx >= 0 && idx < treeNodes.size() ? treeNodes.get(idx) : null;
+        return idx >= 0 && idx < treeShown.size() ? treeShown.get(idx) : null;
     }
 
     private void renderTree(GuiGraphics gg, long nowMs, int mx, int my) {
@@ -976,13 +988,16 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         CraftTree.Node<AEKey> hovered = treeNodeAt(mx, my);
         gg.enableScissor(jobX, top, jobX + jobW, tableBottom);
         int y = top - (int) treeScroll.pos;
-        for (CraftTree.Node<AEKey> n : treeNodes) {
+        for (CraftTree.Node<AEKey> n : treeShown) {
             if (y + TREE_ROW_H >= top && y <= tableBottom) {
                 renderTreeNode(gg, n, y, nowMs, hovered == n);
             }
             y += TREE_ROW_H;
         }
         gg.disableScissor();
+        if (treeShown.isEmpty() && !treeNodes.isEmpty()) {
+            gg.drawString(font, "No rows match the filter.", jobX + 8, top + 8, GREY, false);
+        }
     }
 
     private void renderTreeNode(GuiGraphics gg, CraftTree.Node<AEKey> n, int y, long nowMs, boolean hover) {
