@@ -31,6 +31,7 @@ When a player says this, or a variant such as "give me the latest updates", "get
    - Match by mod, not by file name, because the version is in the name: if any other jar matching the mod pattern (for example `ae2statusui-*.jar`, `mcbridge-*.jar`) is in `mods\`, move it into the same dated backup folder. Two versions of one mod stop Forge from starting.
    - Copy the new jar into `mods\`. Do not run `mc-bridge`'s `install.ps1`: copying the jar does the same.
    - Never install a server-only jar on a client. Server jars only when the player asks.
+   - `ae-all-pattern`: a client gets only the `-essenceforge-split.jar`. The `SERVERONLY` jar in the same folder goes on the server only, and never counts as the "other jar of the same mod" to back up from a client's `mods\`.
 8. Report which subtree projects (`mc-bridge`, `ae-all-pattern`, `ae2-status-ui`) changed since the last pull. Do not build them.
 9. Tell the player what was installed, and how to roll back (copy the backed-up jar into `mods\` and remove the new one).
 
