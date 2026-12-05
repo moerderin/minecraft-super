@@ -1,21 +1,120 @@
-diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
+diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalSizing.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalSizing.java
 new file mode 100644
-index 0000000..497985a
+index 0000000..f406308
 --- /dev/null
-+++ b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
-@@ -0,0 +1,167 @@
++++ b/src/main/java/de/mari_023/ae2wtlib/client/TerminalSizing.java
+@@ -0,0 +1,89 @@
 +package de.mari_023.ae2wtlib.client;
 +
-+import java.util.ArrayList;
-+import java.util.HashMap;
-+import java.util.List;
-+import java.util.Map;
-+
 +import net.minecraft.client.Minecraft;
++
++import de.mari_023.ae2wtlib.terminal.WTMenuHost;
++import de.mari_023.ae2wtlib.wct.WCTScreen;
++import de.mari_023.ae2wtlib.wet.WETScreen;
++import de.mari_023.ae2wtlib.wut.ItemWUT;
++
++import appeng.api.config.TerminalStyle;
++import appeng.client.gui.AEBaseScreen;
++import appeng.core.AEConfig;
++
++/**
++ * Gives the universal terminal's crafting, pattern encoding and extended pattern access screens the same row count rule,
++ * left edge and top edge for every AE2 Terminal Style, so switching tabs does not move or resize the window.
++ * <p>
++ * The item terminals (crafting/encoding) have a 17px header, 18px rows and a bottom part of 177/178px. The extended
++ * pattern access screen is 148px plus 18px per row and 209px wide. Sizes come from AE2's own rule
++ * (TerminalStyle.getRows of the rows that fit), evaluated for the tallest bottom part; the extended screen shows three
++ * rows more, which is the closest row count to the same height (8px taller, rows cannot be fractional).
++ */
++public final class TerminalSizing {
++    private static final String EX_PAT = "com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal";
++    private static final int HEADER = 17;
++    private static final int MAX_BOTTOM = 178;
++    private static final int ROW = 18;
++    private static final int EX_PAT_BASE = 148;
++    private static final int EX_PAT_EXTRA_ROWS = 3;
++    private static final int WIDTH = 209;
++
++    private TerminalSizing() {
++    }
++
++    public static boolean managed(Object screen) {
++        if (!(screen instanceof AEBaseScreen<?> aeScreen) || !(aeScreen.getMenu().getTarget() instanceof WTMenuHost host)
++                || !(host.getItemStack().getItem() instanceof ItemWUT))
++            return false;
++        if (screen instanceof WCTScreen || screen instanceof WETScreen)
++            return true;
++        for (Class<?> c = screen.getClass(); c != null; c = c.getSuperclass())
++            if (c.getName().equals(EX_PAT))
++                return true;
++        return false;
++    }
++
++    private static int screenHeight() {
++        return Minecraft.getInstance().getWindow().getGuiScaledHeight();
++    }
++
++    private static int screenWidth() {
++        return Minecraft.getInstance().getWindow().getGuiScaledWidth();
++    }
++
++    private static int itemRows() {
++        int available = screenHeight() - 2 * AEConfig.instance().getTerminalMargin();
++        int possible = (available - HEADER - MAX_BOTTOM) / ROW;
++        return Math.max(2, AEConfig.instance().getTerminalStyle().getRows(possible));
++    }
++
++    private static int exPatRows() {
++        return itemRows() + EX_PAT_EXTRA_ROWS;
++    }
++
++    /** Argument for TerminalStyle.getRows that makes it return exactly {@code rows} (never fewer). */
++    private static int possibleFor(int rows) {
++        TerminalStyle style = AEConfig.instance().getTerminalStyle();
++        int possible = 0;
++        while (style.getRows(possible) < rows)
++            possible++;
++        return possible;
++    }
++
++    public static int itemTerminalPossibleRows() {
++        return possibleFor(itemRows());
++    }
++
++    public static int exPatPossibleRows() {
++        return possibleFor(exPatRows());
++    }
++
++    public static int left() {
++        return Math.max(0, (screenWidth() - WIDTH) / 2);
++    }
++
++    public static int top() {
++        return Math.max(0, (screenHeight() - (EX_PAT_BASE + exPatRows() * ROW)) / 2);
++    }
++}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
+new file mode 100644
+index 0000000..c2df3d5
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/client/TerminalTabs.java
+@@ -0,0 +1,155 @@
++package de.mari_023.ae2wtlib.client;
++
++import java.lang.reflect.Field;
++import java.util.ArrayList;
++import java.util.Collections;
++import java.util.List;
++import java.util.Set;
++import java.util.WeakHashMap;
++
++import com.mojang.blaze3d.systems.RenderSystem;
++
 +import net.minecraft.client.gui.GuiGraphics;
-+import net.minecraft.client.gui.components.AbstractWidget;
-+import net.minecraft.client.gui.components.events.GuiEventListener;
-+import net.minecraft.client.player.LocalPlayer;
++import net.minecraft.client.gui.components.Button;
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.client.renderer.Rect2i;
++import net.minecraft.network.chat.Component;
 +import net.minecraft.world.item.Item;
 +import net.minecraft.world.item.ItemStack;
 +import net.minecraftforge.api.distmarker.Dist;
@@ -33,141 +132,244 @@ index 0000000..497985a
 +import de.mari_023.ae2wtlib.wut.WUTHandler;
 +
 +import appeng.client.gui.AEBaseScreen;
++import appeng.client.gui.widgets.ITooltip;
++import appeng.client.gui.widgets.VerticalButtonBar;
++import appeng.core.AELog;
 +import appeng.menu.AEBaseMenu;
 +
 +/**
-+ * Draws one tab per installed terminal left of every universal terminal screen and switches directly when a tab is
-+ * clicked. Works only with the existing server packet: the click sends {@link CycleTerminalPacket} the number of times
-+ * needed to reach the target (shortest direction), so the server needs no changes.
++ * Adds one tab button per installed terminal to the left toolbar of every universal terminal screen, at the very top
++ * of the toolbar. Clicking a tab switches straight to that terminal using only the existing server packet:
++ * {@link CycleTerminalPacket} is sent as often as needed (shortest direction), so the server needs no changes.
 + */
 +@Mod.EventBusSubscriber(modid = AE2wtlib.MOD_NAME, value = Dist.CLIENT)
 +public final class TerminalTabs {
-+    private static final int TAB_SIZE = 24;
-+    private static final int TAB_STEP = 26;
-+    private static final int TAB_TOP = 8;
-+
-+    private static final Map<String, ItemStack> ICONS = new HashMap<>();
++    private static final Set<Screen> DONE = Collections.newSetFromMap(new WeakHashMap<>());
 +
 +    private TerminalTabs() {
 +    }
 +
-+    private record Layout(AEBaseScreen<?> screen, List<String> installed, String current, int x, int y) {
-+    }
-+
-+    private static Layout layout(Object screenObject) {
-+        if (!(screenObject instanceof AEBaseScreen<?> screen) || !(screenObject instanceof IUniversalTerminalCapable))
-+            return null;
-+
-+        boolean hasCycleButton = false;
-+        int edge = screen.getGuiLeft();
-+        for (GuiEventListener child : screen.children()) {
-+            if (child instanceof CycleTerminalButton)
-+                hasCycleButton = true;
-+            // only widgets right next to the GUI (the toolbar column); unpositioned widgets sit at x=0
-+            if (child instanceof AbstractWidget widget && widget.visible
-+                    && widget.getX() + widget.getWidth() <= screen.getGuiLeft() + 2
-+                    && widget.getX() > screen.getGuiLeft() - 60)
-+                edge = Math.min(edge, widget.getX());
-+        }
-+        if (!hasCycleButton)
-+            return null;
-+
-+        LocalPlayer player = Minecraft.getInstance().player;
-+        AEBaseMenu menu = screen.getMenu();
-+        if (player == null)
-+            return null;
-+        // the menu already holds its host; locate() would build a new one every frame
-+        WTMenuHost host = menu.getTarget() instanceof WTMenuHost h ? h
-+                : menu.getLocator() == null ? null : menu.getLocator().locate(player, WTMenuHost.class);
-+        if (host == null || !(host.getItemStack().getItem() instanceof ItemWUT))
-+            return null;
-+        ItemStack stack = host.getItemStack();
++    @SubscribeEvent
++    public static void init(ScreenEvent.Init.Pre event) {
++        if (!(event.getScreen() instanceof AEBaseScreen<?> screen) || !(screen instanceof IUniversalTerminalCapable)
++                || !DONE.add(screen))
++            return;
++        if (!(screen.getMenu().getTarget() instanceof WTMenuHost host) || !(host.getItemStack().getItem() instanceof ItemWUT))
++            return;
 +
 +        List<String> installed = new ArrayList<>();
-+        String current = null;
-+        for (String name : WUTHandler.terminalNames) {
-+            if (!WUTHandler.hasTerminal(stack, name))
-+                continue;
-+            installed.add(name);
-+            if (current == null && WUTHandler.wirelessTerminals.get(name).menuType() == menu.getType())
-+                current = name;
-+        }
++        for (String name : WUTHandler.terminalNames)
++            if (WUTHandler.hasTerminal(host.getItemStack(), name))
++                installed.add(name);
 +        if (installed.size() < 2)
-+            return null;
-+        if (current == null)
-+            current = WUTHandler.getCurrentTerminal(stack);
-+
-+        int x = Math.max(0, edge - 2 - TAB_SIZE);
-+        return new Layout(screen, installed, current, x, screen.getGuiTop() + TAB_TOP);
-+    }
-+
-+    private static ItemStack icon(String name) {
-+        return ICONS.computeIfAbsent(name, n -> {
-+            Object item = WUTHandler.wirelessTerminals.get(n).item();
-+            return item instanceof Item i ? new ItemStack(i) : ItemStack.EMPTY;
-+        });
-+    }
-+
-+    private static int tabAt(Layout layout, double mouseX, double mouseY) {
-+        if (mouseX < layout.x() || mouseX >= layout.x() + TAB_SIZE)
-+            return -1;
-+        for (int i = 0; i < layout.installed().size(); i++) {
-+            int top = layout.y() + i * TAB_STEP;
-+            if (mouseY >= top && mouseY < top + TAB_SIZE)
-+                return i;
-+        }
-+        return -1;
-+    }
-+
-+    @SubscribeEvent
-+    public static void render(ScreenEvent.Render.Post event) {
-+        Layout layout = layout(event.getScreen());
-+        if (layout == null)
 +            return;
 +
-+        GuiGraphics graphics = event.getGuiGraphics();
-+        int hovered = tabAt(layout, event.getMouseX(), event.getMouseY());
-+        for (int i = 0; i < layout.installed().size(); i++) {
-+            String name = layout.installed().get(i);
-+            boolean active = name.equals(layout.current());
-+            int x = layout.x();
-+            int y = layout.y() + i * TAB_STEP;
-+            graphics.fill(x, y, x + TAB_SIZE, y + TAB_SIZE, active ? 0xFFFFFFFF : 0xFF000000);
-+            graphics.fill(x + 1, y + 1, x + TAB_SIZE - 1, y + TAB_SIZE - 1,
-+                    active ? 0xFFC6C6C6 : i == hovered ? 0xFF9A9A9A : 0xFF6B6B6B);
-+            graphics.renderItem(icon(name), x + 4, y + 4);
-+        }
-+
-+        if (hovered >= 0) {
-+            graphics.renderComponentTooltip(Minecraft.getInstance().font,
-+                    List.of(icon(layout.installed().get(hovered)).getHoverName()), event.getMouseX(),
-+                    event.getMouseY());
++        try {
++            Field barField = AEBaseScreen.class.getDeclaredField("verticalToolbar");
++            barField.setAccessible(true);
++            Field buttonsField = VerticalButtonBar.class.getDeclaredField("buttons");
++            buttonsField.setAccessible(true);
++            @SuppressWarnings("unchecked")
++            List<Button> buttons = (List<Button>) buttonsField.get(barField.get(screen));
++            int at = 0; // very top of the toolbar: same spot on every terminal
++            for (String name : installed)
++                buttons.add(at++, new TabButton(screen, name, installed));
++        } catch (ReflectiveOperationException | RuntimeException e) {
++            // the stock cycle button stays the only way to switch
++            AELog.warn("ae2wtlib terminal tabs could not be added to the toolbar: %s", e);
 +        }
 +    }
 +
-+    @SubscribeEvent
-+    public static void click(ScreenEvent.MouseButtonPressed.Pre event) {
-+        if (event.getButton() != 0)
-+            return;
-+        Layout layout = layout(event.getScreen());
-+        if (layout == null)
-+            return;
-+        int target = tabAt(layout, event.getMouseX(), event.getMouseY());
-+        if (target < 0)
-+            return;
-+        event.setCanceled(true);
++    private static String currentTerminal(AEBaseScreen<?> screen, List<String> installed) {
++        AEBaseMenu menu = screen.getMenu();
++        for (String name : installed)
++            if (WUTHandler.wirelessTerminals.get(name).menuType() == menu.getType())
++                return name;
++        return null;
++    }
 +
-+        int count = layout.installed().size();
-+        int forward = Math.floorMod(target - layout.installed().indexOf(layout.current()), count);
-+        if (forward == 0 || !layout.installed().contains(layout.current()))
++    private static void switchTo(AEBaseScreen<?> screen, List<String> installed, String target) {
++        String current = currentTerminal(screen, installed);
++        if (current == null || current.equals(target))
 +            return;
-+
++        int count = installed.size();
++        int forward = Math.floorMod(installed.indexOf(target) - installed.indexOf(current), count);
 +        // storeState is the same call the cycle button makes before asking the server to switch
-+        ((IUniversalTerminalCapable) layout.screen()).storeState();
++        ((IUniversalTerminalCapable) screen).storeState();
 +        // the stock server only knows "cycle next/previous": send it as often as needed, shortest direction
 +        boolean backwards = forward > count - forward;
 +        int hops = backwards ? count - forward : forward;
 +        for (int i = 0; i < hops; i++)
 +            ClientNetworkManager.sendToServer(new CycleTerminalPacket(backwards));
 +    }
++
++    private static final class TabButton extends Button implements ITooltip {
++        private final AEBaseScreen<?> screen;
++        private final String name;
++        private final List<String> installed;
++        private final ItemStack icon;
++
++        TabButton(AEBaseScreen<?> screen, String name, List<String> installed) {
++            super(0, 0, 16, 16, Component.empty(), btn -> switchTo(screen, installed, name), Button.DEFAULT_NARRATION);
++            this.screen = screen;
++            this.name = name;
++            this.installed = installed;
++            Object item = WUTHandler.wirelessTerminals.get(name).item();
++            this.icon = item instanceof Item i ? new ItemStack(i) : ItemStack.EMPTY;
++        }
++
++        private boolean active() {
++            return name.equals(currentTerminal(screen, installed));
++        }
++
++        @Override
++        public List<Component> getTooltipMessage() {
++            return Collections.singletonList(icon.getHoverName());
++        }
++
++        @Override
++        public Rect2i getTooltipArea() {
++            return new Rect2i(getX(), getY(), 16, 16);
++        }
++
++        @Override
++        public boolean isTooltipAreaVisible() {
++            return visible;
++        }
++
++        @Override
++        public void renderWidget(GuiGraphics guiGraphics, int mouseX, int mouseY, float partial) {
++            if (!visible)
++                return;
++            guiGraphics.pose().pushPose();
++            RenderSystem.disableDepthTest();
++            RenderSystem.enableBlend();
++            if (active() || isFocused())
++                guiGraphics.fill(getX() - 1, getY() - 1, getX() + width + 1, getY() + height + 1, -1);
++            guiGraphics.blit(CycleTerminalButton.TEXTURE_STATES, getX(), getY(), 240, 240, 16, 16);
++            guiGraphics.pose().translate(getX() + 1, getY() + 1, 0);
++            guiGraphics.pose().scale(14f / 16f, 14f / 16f, 1);
++            guiGraphics.renderItem(icon, 0, 0);
++            guiGraphics.pose().popPose();
++        }
++    }
 +}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/mixin/ExPatternRowsMixin.java b/src/main/java/de/mari_023/ae2wtlib/mixin/ExPatternRowsMixin.java
+new file mode 100644
+index 0000000..e95751c
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/mixin/ExPatternRowsMixin.java
+@@ -0,0 +1,25 @@
++package de.mari_023.ae2wtlib.mixin;
++
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Pseudo;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.ModifyArg;
++
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.api.distmarker.OnlyIn;
++
++import de.mari_023.ae2wtlib.client.TerminalSizing;
++
++/**
++ * ExtendedAE's pattern access terminal. Targeted by name (no compile dependency); does nothing when ExtendedAE is
++ * absent. m_7856_ is Screen.init in the production mappings.
++ */
++@Pseudo
++@OnlyIn(Dist.CLIENT)
++@Mixin(targets = "com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal", remap = false)
++public class ExPatternRowsMixin {
++    @ModifyArg(method = "m_7856_", at = @At(value = "INVOKE", target = "Lappeng/api/config/TerminalStyle;getRows(I)I", remap = false), index = 0, require = 0)
++    private int ae2wtlib$sameRows(int possibleRows) {
++        return TerminalSizing.managed(this) ? TerminalSizing.exPatPossibleRows() : possibleRows;
++    }
++}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/mixin/ItemTerminalRowsMixin.java b/src/main/java/de/mari_023/ae2wtlib/mixin/ItemTerminalRowsMixin.java
+new file mode 100644
+index 0000000..2b3af8f
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/mixin/ItemTerminalRowsMixin.java
+@@ -0,0 +1,21 @@
++package de.mari_023.ae2wtlib.mixin;
++
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.ModifyArg;
++
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.api.distmarker.OnlyIn;
++
++import de.mari_023.ae2wtlib.client.TerminalSizing;
++
++import appeng.client.gui.me.common.MEStorageScreen;
++
++@OnlyIn(Dist.CLIENT)
++@Mixin(MEStorageScreen.class)
++public class ItemTerminalRowsMixin {
++    @ModifyArg(method = "init", at = @At(value = "INVOKE", target = "Lappeng/api/config/TerminalStyle;getRows(I)I", remap = false), index = 0, require = 0)
++    private int ae2wtlib$sameRows(int possibleRows) {
++        return TerminalSizing.managed(this) ? TerminalSizing.itemTerminalPossibleRows() : possibleRows;
++    }
++}
+diff --git a/src/main/java/de/mari_023/ae2wtlib/mixin/ScreenPositionMixin.java b/src/main/java/de/mari_023/ae2wtlib/mixin/ScreenPositionMixin.java
+new file mode 100644
+index 0000000..796b7c0
+--- /dev/null
++++ b/src/main/java/de/mari_023/ae2wtlib/mixin/ScreenPositionMixin.java
+@@ -0,0 +1,38 @@
++package de.mari_023.ae2wtlib.mixin;
++
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
++
++import net.minecraft.client.gui.screens.Screen;
++import net.minecraft.client.gui.screens.inventory.AbstractContainerScreen;
++import net.minecraft.network.chat.Component;
++import net.minecraftforge.api.distmarker.Dist;
++import net.minecraftforge.api.distmarker.OnlyIn;
++
++import de.mari_023.ae2wtlib.client.TerminalSizing;
++
++@OnlyIn(Dist.CLIENT)
++@Mixin(AbstractContainerScreen.class)
++public abstract class ScreenPositionMixin extends Screen {
++    // AbstractContainerScreen.leftPos / topPos by their production (SRG) names: the annotation processor writes no
++    // refmap entry for shadow fields, so the names are given as they exist at runtime
++    @Shadow(remap = false)
++    protected int f_97735_;
++    @Shadow(remap = false)
++    protected int f_97736_;
++
++    protected ScreenPositionMixin(Component title) {
++        super(title);
++    }
++
++    @Inject(method = "init()V", at = @At("TAIL"), require = 0)
++    private void ae2wtlib$samePosition(CallbackInfo ci) {
++        if (TerminalSizing.managed(this)) {
++            f_97735_ = TerminalSizing.left();
++            f_97736_ = TerminalSizing.top();
++        }
++    }
++}
+diff --git a/src/main/resources/ae2wtlib.mixins.json b/src/main/resources/ae2wtlib.mixins.json
+index 6ebca17..692b2f9 100644
+--- a/src/main/resources/ae2wtlib.mixins.json
++++ b/src/main/resources/ae2wtlib.mixins.json
+@@ -8,8 +8,11 @@
+     "CraftingTerminalItemMixin"
+   ],
+   "client": [
++    "ExPatternRowsMixin",
++    "ItemTerminalRowsMixin",
+     "MinecraftMixin",
+-    "RestockRender"
++    "RestockRender",
++    "ScreenPositionMixin"
+   ],
+   "injectors": {
+     "defaultRequire": 1
