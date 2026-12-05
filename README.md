@@ -31,6 +31,17 @@ The repo is public, so reading it needs no GitHub account. Only people who push 
 | `patches/ae2wtlib` | CLIENT ONLY: terminal tabs for the wireless terminal, replaces stock ae2wtlib 15.3.3 (jar, source patch, notes) |
 | `patches/extendedae_plus` | CLIENT ONLY: pattern search filter toggle, replaces stock ExtendedAE Plus 1.6.3 (jar, source patch, notes) |
 
+## Ready-to-install jars (`releases/`)
+
+The published release jar of each subtree project that players run. "Give me the latest update" installs the
+CLIENT ones into `mods\` (see [AGENTS.md](AGENTS.md)). Match a jar to its mod by the file name pattern.
+
+| Jar | Mod pattern | Side | SHA-256 | Notes |
+|---|---|---|---|---|
+| `releases/mc-bridge/mcbridge-0.15.0.jar` | `mcbridge-*.jar` | Client; optional on a server | `25885d0ed78c311ee204bb0ec1a2d910e5f7e5c9617b8ac981197bb36a2b6534` | Release v0.15.0-build.12, taken from the release zip (`mod/`). Copying the jar is enough; `install.ps1` only does the same and needs the unzipped release. The mod writes its own MCP setup on first start. Server copy only when the player asks (its server half is permissive by default, read its `installer/README.txt`). |
+| `releases/ae2-status-ui/ae2statusui-1.20.1-forge-0.3.2.jar` | `ae2statusui-*.jar` | Client; the same jar on a server adds the crafting tree | `c48ca134b740a3e425ad2daad122ef7485778b4aed71f0e1bfe5c372a59018b9` | Release v0.3.2. 0.3.1 to 0.3.2 only changed client code (search and Hide finished on the tree), so a server already on 0.3.1 does not need it. |
+| none for `ae-all-pattern` | | | | The subtree tracks `main`, which is the NeoForge 1.21.1 build and not for Project Infinity. The Forge 1.20.1 build is on that repo's `mc/1.20.1` branch, and there is no release or jar yet. |
+
 ## Commands (run from the repo root)
 
 Replace `<name>` with a folder above and `<url>` with its upstream.
@@ -55,3 +66,4 @@ Add another project:
 - Add and pull without `--squash`, so history stays consistent.
 - Don't rebase commits that include a subtree add or pull; it breaks the merge structure.
 - Never commit game files, tokens or passwords.
+- Releasing a subtree project is not done until this repo has it: pull the subtree and replace its jar in `releases/` in the same pull request (see AGENTS.md, "Publishing an update").
