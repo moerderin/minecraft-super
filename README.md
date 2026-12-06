@@ -30,7 +30,7 @@ The repo is public, so reading it needs no GitHub account. Only people who push 
 |---|---|---|---|---|---|
 | `patches/compactmekanismmachines` | `compactmekanismmachines` | 0.1.9 | Server only | `62621d14c46e71db5e0b4ea4a659668d2ade3b7fed0d1d07aca2ff8535ca020f` | Server-only fix for Compact Mekanism Machines 0.1.9 (jar plus notes) |
 | `patches/appliedenhancements` | `appliedenhancements` | 1.1.2 | Client | `4917fd0be4cc7152f45cc5f0e076fe372b0e9f551fb7ed92d44248fe99c98228` | Client fix for the AE2 Crafting Tree crash with Applied Enhancements 1.1.2 (jar plus notes) |
-| `patches/ae2wtlib` | `ae2wtlib` | 15.3.3-forge | CLIENT ONLY | `610d10ea22acf8d4ac6396b34e569a85bbb89343fa3d06e741b6aee5998d57fc` | Terminal tabs and JEI "+" for the wireless terminal (jar, source patch, notes) |
+| `patches/ae2wtlib` | `ae2wtlib` | 15.3.3-forge | CLIENT ONLY | `7971d2c81c6df120647c1900adcb75d9aca0972f878aed6eccd63317c8fb9800` | Terminal tabs and JEI "+" for the wireless terminal (jar, source patch, notes) |
 | `patches/extendedae_plus` | `extendedae_plus` | 1.6.3 | CLIENT ONLY | `3dee976f0a4903c299f0bb463d1013d1edbafc4fafc434d73cfa2218d215b983` | Pattern search filter toggle (jar, source patch, notes) |
 
 ## Ready-to-install jars (`releases/`)
