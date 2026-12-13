@@ -115,7 +115,7 @@ With [ME Requester](https://www.curseforge.com/minecraft/mc-mods/merequester) on
 - **Edit** Keep or Batch in the row. Enter or Tab sends; Esc or clicking elsewhere reverts. `k`, `m` and `g` are accepted, and fluids and chemicals are in buckets.
 - **On/off** is one click. Off stops new starts, but a job already running can start another if stock is still below Keep.
 - **Several rows:** click a name to select (Shift for a range, Ctrl to add, Ctrl+A for all shown). Then turn them on or off (Space), set Keep or Batch, or remove them (Delete). Apply and Remove need a second click. A request that is crafting can't be removed.
-- **Add:** drag an item, fluid or chemical from JEI's lists (at either side of the panel) onto the panel, type Keep and Batch, press Enter. This needs JEI. (Before 0.8.2 there was a separate **+ Add** button.)
+- **Add:** drag an item, fluid or chemical from JEI's lists (at either side of the panel) onto the panel, type Keep and Batch, press Enter. This needs JEI. While you drag, the bottom line lights up; the drop works anywhere on the panel (0.8.3 or later). (Before 0.8.2 there was a separate **+ Add** button.)
 - **Ctrl+Z** undoes the last edit that went through. Whatever part of an undo is refused stays for another Ctrl+Z. A removal it could not send back (item data the screen can't read, or a batch above 16,777,216) can't be undone, and the footer says so.
 - The server checks every edit: the requester must still be on the network, and a value someone else changed meanwhile is not overwritten.
 

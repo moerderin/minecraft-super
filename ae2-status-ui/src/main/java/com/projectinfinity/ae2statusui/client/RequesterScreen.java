@@ -91,6 +91,7 @@ public class RequesterScreen extends Screen {
     @Nullable
     private AEKey addKey;
     private boolean addDuplicateOk;
+    private boolean jeiDragging; // an ingredient that can be dropped here is on the mouse
 
     /** The bulk Apply or Remove waiting for its second click: what would be sent. */
     private List<Change<AEKey>> armed = List.of();
@@ -146,6 +147,7 @@ public class RequesterScreen extends Screen {
         disarm();
         heldKeys.clear();
         draggingBar = false;
+        jeiDragging = false;
     }
 
     // ---------------------------------------------------------------- widgets and layout
@@ -593,6 +595,11 @@ public class RequesterScreen extends Screen {
         return new Rect2i(px, py, pw, ph);
     }
 
+    /** JEI started or ended a drag of something that can be dropped here. */
+    public void jeiDragging(boolean dragging) {
+        jeiDragging = dragging;
+    }
+
     /** An ingredient was dropped on the panel. Nothing is sent until Enter. */
     public void dropped(AEKey key) {
         if (!RequesterState.fits(key)) {
@@ -689,6 +696,9 @@ public class RequesterScreen extends Screen {
         renderHeader(gg);
         renderList(gg, mouseX, mouseY, now);
         renderFooter(gg, now);
+        if (jeiDragging) { // only the hint line lights up; the whole panel still takes the drop
+            gg.fill(px, py + ph - 14, px + pw, py + ph, 0x6013C90A);
+        }
 
         super.render(gg, mouseX, mouseY, partialTick);
 
