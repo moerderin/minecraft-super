@@ -155,6 +155,16 @@ class CraftTreeTest {
     }
 
     @Test
+    void hidingFinishedAlsoHidesAnItemThatIsOnlyStored() {
+        var held = row("held", 0, 0, LONG_AGO);
+        held.stored = 64;
+        var nodes = CraftTree.build("top", List.of(recipe("top", "held", "ore")),
+                List.of(held, row("ore", 5, 0, LONG_AGO)), NOW);
+        assertEquals(List.of("top", "ore"), keys(CraftTree.filter(nodes, true, k -> true)));
+        assertEquals(List.of("top", "held", "ore"), keys(CraftTree.filter(nodes, false, k -> true)));
+    }
+
+    @Test
     void hidingFinishedKeepsARepeatThatLeadsToSomethingStuck() {
         var nodes = CraftTree.build("top", List.of(recipe("top", "x", "a"), recipe("a", "x"), recipe("x", "ore")),
                 List.of(row("ore", 5, 0, LONG_AGO)), NOW);

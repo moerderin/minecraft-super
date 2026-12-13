@@ -135,14 +135,14 @@ public final class CraftTree {
     /**
      * The lines to show under the screen's filters: those that pass, plus the ones above them so each keeps its
      * place in the tree. A line passes if it matches the search and, when finished items are hidden, is still
-     * tracked by the job or marked as leading to something stuck. The verdict is always read from the full tree.
+     * waiting (Crafting or Scheduled) or marked as leading to something stuck. The verdict is read from the full tree.
      */
     public static <K> List<Node<K>> filter(List<Node<K>> nodes, boolean hideFinished, Predicate<K> matches) {
         List<Node<K>> out = new ArrayList<>();
         BitSet shownAt = new BitSet(); // depths that have a shown line still looking for its parent
         for (int i = nodes.size() - 1; i >= 0; i--) { // bottom up: ingredients before what they make
             Node<K> n = nodes.get(i);
-            boolean live = n.row() != null && !n.row().finished || n.mark() != Mark.NONE;
+            boolean live = waiting(n.row()) || n.mark() != Mark.NONE;
             boolean show = shownAt.get(n.depth() + 1) || (live || !hideFinished) && matches.test(n.key());
             shownAt.clear(n.depth() + 1);
             if (show) {

@@ -406,7 +406,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     private void refreshVisible() {
         visible = new ArrayList<>();
         for (Row<AEKey> r : rec().model.rows()) {
-            if (hideFinished && r.finished) {
+            if (hideFinished && r.active == 0 && r.pending == 0) { // done, or only stored
                 continue;
             }
             if (!matchesSearch(r.key)) {
