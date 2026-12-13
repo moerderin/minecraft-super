@@ -1,0 +1,787 @@
+diff --git a/src/main/java/com/extendedae_plus/config/ModConfig.java b/src/main/java/com/extendedae_plus/config/ModConfig.java
+index 39c128b4..b86c52e2 100644
+--- a/src/main/java/com/extendedae_plus/config/ModConfig.java
++++ b/src/main/java/com/extendedae_plus/config/ModConfig.java
+@@ -107,6 +107,39 @@ public final class ModConfig {
+     })
+     public boolean showEncoderPatternPlayer = true;
+ 
++    /**
++     * Updates the client-only pattern terminal search filter mode and persists ONLY that key
++     * (saving the whole config would also write values synced from a server into the client file).
++     */
++    public static void setPatternTerminalOnlyShowMatchingPatterns(boolean onlyMatching) {
++        synchronized (lock) {
++            if (INSTANCE == null) {
++                return;
++            }
++            INSTANCE.patternTerminalOnlyShowMatchingPatternsDefault = onlyMatching;
++            String key = "patternTerminalOnlyShowMatchingPatternsDefault";
++            java.nio.file.Path file = net.minecraftforge.fml.loading.FMLPaths.CONFIGDIR.get()
++                    .resolve(ExtendedAEPlus.MODID + ".yaml");
++            try {
++                String text = java.nio.file.Files.readString(file, java.nio.charset.StandardCharsets.UTF_8);
++                java.util.regex.Matcher m = java.util.regex.Pattern
++                        .compile("(?m)^" + key + ":[^\r\n]*").matcher(text);
++                String line = key + ": " + onlyMatching;
++                text = m.find() ? m.replaceFirst(java.util.regex.Matcher.quoteReplacement(line))
++                        : text + (text.endsWith("\n") ? "" : "\n") + line + "\n";
++                java.nio.file.Files.writeString(file, text, java.nio.charset.StandardCharsets.UTF_8);
++            } catch (java.io.IOException ignored) {
++            }
++        }
++    }
++
++    @Configurable
++    @Configurable.Comment(value = {
++            "样板终端搜索时是否只显示匹配的样板（false 则显示匹配样板所在供应器的全部样板）",
++            "可通过样板终端左侧工具栏按钮即时切换并自动保存，仅影响客户端显示"
++    })
++    public boolean patternTerminalOnlyShowMatchingPatternsDefault = false;
++
+     @Configurable
+     @Configurable.Comment(value = {
+             "样板终端默认是否显示槽位",
+diff --git a/src/main/java/com/extendedae_plus/mixin/advancedae/crafting/AdvExecutingCraftingJobPatternNbtMixin.java b/src/main/java/com/extendedae_plus/mixin/advancedae/crafting/AdvExecutingCraftingJobPatternNbtMixin.java
+new file mode 100644
+index 00000000..1bef69ea
+--- /dev/null
++++ b/src/main/java/com/extendedae_plus/mixin/advancedae/crafting/AdvExecutingCraftingJobPatternNbtMixin.java
+@@ -0,0 +1,57 @@
++package com.extendedae_plus.mixin.advancedae.crafting;
++
++import appeng.api.crafting.IPatternDetails;
++import appeng.api.stacks.AEItemKey;
++import com.extendedae_plus.mixin.advancedae.accessor.AdvExecutingCraftingJobTaskProgressAccessor;
++import com.extendedae_plus.util.smartDoubling.CraftingTaskPatternNbt;
++import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
++import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.world.level.Level;
++import net.pedroksl.advanced_ae.common.logic.ExecutingCraftingJob;
++import org.jetbrains.annotations.Nullable;
++import org.spongepowered.asm.mixin.Final;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++import org.spongepowered.asm.mixin.Unique;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++import java.util.Map;
++
++/** 让 AdvancedAE 量子计算机的合成任务存读档时保留样板的缩放倍率与 Strict 包装。 */
++@Mixin(value = ExecutingCraftingJob.class, remap = false)
++public abstract class AdvExecutingCraftingJobPatternNbtMixin {
++
++    @Shadow
++    @Final
++    Map<IPatternDetails, AdvExecutingCraftingJobTaskProgressAccessor> tasks;
++
++    /** 读档循环中当前的任务条目：由 fromTag 记下，紧随其后的 decodePattern 消费。 */
++    @Unique
++    private @Nullable CompoundTag eap$pendingTask;
++
++    @Inject(method = "writeToNBT", at = @At("RETURN"))
++    private void eap$writeTaskPatterns(CallbackInfoReturnable<CompoundTag> cir) {
++        CraftingTaskPatternNbt.writeTasks(cir.getReturnValue(), this.tasks,
++                AdvExecutingCraftingJobTaskProgressAccessor::eap$getAdvValue);
++    }
++
++    @WrapOperation(method = "<init>(Lnet/minecraft/nbt/CompoundTag;Lnet/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob$CraftingDifferenceListener;Lnet/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic;)V",
++            at = @At(value = "INVOKE",
++                    target = "Lappeng/api/stacks/AEItemKey;fromTag(Lnet/minecraft/nbt/CompoundTag;)Lappeng/api/stacks/AEItemKey;"))
++    private AEItemKey eap$captureTask(CompoundTag item, Operation<AEItemKey> original) {
++        this.eap$pendingTask = item;
++        return original.call(item);
++    }
++
++    @WrapOperation(method = "<init>(Lnet/minecraft/nbt/CompoundTag;Lnet/pedroksl/advanced_ae/common/logic/ExecutingCraftingJob$CraftingDifferenceListener;Lnet/pedroksl/advanced_ae/common/logic/AdvCraftingCPULogic;)V",
++            at = @At(value = "INVOKE",
++                    target = "Lappeng/api/crafting/PatternDetailsHelper;decodePattern(Lappeng/api/stacks/AEItemKey;Lnet/minecraft/world/level/Level;)Lappeng/api/crafting/IPatternDetails;"))
++    private IPatternDetails eap$restoreTaskPattern(AEItemKey what, Level level, Operation<IPatternDetails> original) {
++        var item = this.eap$pendingTask;
++        this.eap$pendingTask = null;
++        return CraftingTaskPatternNbt.restore(original.call(what, level), item);
++    }
++}
+diff --git a/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/CraftingServiceGetProvidersMixin.java b/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/CraftingServiceGetProvidersMixin.java
+index 2bf2b4bd..f008c10b 100644
+--- a/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/CraftingServiceGetProvidersMixin.java
++++ b/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/CraftingServiceGetProvidersMixin.java
+@@ -1,31 +1,44 @@
+ package com.extendedae_plus.mixin.ae2.autopattern;
+ 
+ import appeng.api.crafting.IPatternDetails;
++import appeng.api.networking.crafting.ICraftingProvider;
++import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
+ import appeng.me.service.CraftingService;
++import appeng.me.service.helpers.NetworkCraftingProviders;
+ import com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern;
+ import com.extendedae_plus.api.crafting.ScaledProcessingPattern;
++import com.extendedae_plus.util.crafting.StrictMolecularAssemblerPattern;
++import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
++import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+ import org.spongepowered.asm.mixin.Mixin;
+ import org.spongepowered.asm.mixin.injection.At;
+-import org.spongepowered.asm.mixin.injection.ModifyArg;
+ 
+ /**
+- * 在 CraftingService.getProviders 调用点修改传入的 IPatternDetails 参数（回退到网络注册的原始样板）
++ * 在 CraftingService.getProviders 调用点修正查询用的样板：缩放样板回退到网络注册的原始样板，
++ * 读档恢复的裸分子装配样板补查超级矩阵注册的 Strict 包装。
+  */
+ @Mixin(value = CraftingService.class, remap = false)
+ public class CraftingServiceGetProvidersMixin {
+ 
+-    @ModifyArg(method = "getProviders(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;",
+-            at = @At(value = "INVOKE", target = "Lappeng/me/service/helpers/NetworkCraftingProviders;getMediums(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;"),
+-            index = 0)
+-    private IPatternDetails eap$modifyGetProvidersArg(IPatternDetails original) {
+-        IPatternDetails base = null;
+-        if (original instanceof ScaledProcessingPattern scaledProcessingPattern) {
++    @WrapOperation(method = "getProviders(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;",
++            at = @At(value = "INVOKE", target = "Lappeng/me/service/helpers/NetworkCraftingProviders;getMediums(Lappeng/api/crafting/IPatternDetails;)Ljava/lang/Iterable;"))
++    private Iterable<ICraftingProvider> eap$getMediums(NetworkCraftingProviders instance, IPatternDetails key,
++                                                       Operation<Iterable<ICraftingProvider>> original) {
++        IPatternDetails base = key;
++        if (key instanceof ScaledProcessingPattern scaledProcessingPattern) {
+             base = scaledProcessingPattern.getOriginal();
+-        } else if (original instanceof ScaledMolecularAssemblerPattern scaledMolecularPattern) {
++        } else if (key instanceof ScaledMolecularAssemblerPattern scaledMolecularPattern) {
+             base = scaledMolecularPattern.getOriginal();
+         }
+-        return base == null ? original : base;
++
++        Iterable<ICraftingProvider> providers = original.call(instance, base);
++        if (providers.iterator().hasNext()
++                || !(base instanceof IMolecularAssemblerSupportedPattern molecularPattern)
++                || base instanceof StrictMolecularAssemblerPattern) {
++            return providers;
++        }
++        // 读档时 AE2 把任务样板解码成裸样板，而超级矩阵以 Strict 包装注册；裸样板 equals 要求同类，
++        // HashMap 正向查不到。包装与注册键同哈希且 equals 比较内部样板，补查一次即可命中。
++        return original.call(instance, StrictMolecularAssemblerPattern.wrap(molecularPattern));
+     }
+ }
+-
+-
+diff --git a/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/ExecutingCraftingJobPatternNbtMixin.java b/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/ExecutingCraftingJobPatternNbtMixin.java
+new file mode 100644
+index 00000000..1e28d43a
+--- /dev/null
++++ b/src/main/java/com/extendedae_plus/mixin/ae2/autopattern/ExecutingCraftingJobPatternNbtMixin.java
+@@ -0,0 +1,57 @@
++package com.extendedae_plus.mixin.ae2.autopattern;
++
++import appeng.api.crafting.IPatternDetails;
++import appeng.api.stacks.AEItemKey;
++import appeng.crafting.execution.ExecutingCraftingJob;
++import com.extendedae_plus.mixin.ae2.accessor.ExecutingCraftingJobTaskProgressAccessor;
++import com.extendedae_plus.util.smartDoubling.CraftingTaskPatternNbt;
++import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
++import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.world.level.Level;
++import org.jetbrains.annotations.Nullable;
++import org.spongepowered.asm.mixin.Final;
++import org.spongepowered.asm.mixin.Mixin;
++import org.spongepowered.asm.mixin.Shadow;
++import org.spongepowered.asm.mixin.Unique;
++import org.spongepowered.asm.mixin.injection.At;
++import org.spongepowered.asm.mixin.injection.Inject;
++import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
++
++import java.util.Map;
++
++/** 让 AE2 合成任务存读档时保留样板的缩放倍率与 Strict 包装。 */
++@Mixin(value = ExecutingCraftingJob.class, remap = false)
++public abstract class ExecutingCraftingJobPatternNbtMixin {
++
++    @Shadow
++    @Final
++    Map<IPatternDetails, ExecutingCraftingJobTaskProgressAccessor> tasks;
++
++    /** 读档循环中当前的任务条目：由 fromTag 记下，紧随其后的 decodePattern 消费。 */
++    @Unique
++    private @Nullable CompoundTag eap$pendingTask;
++
++    @Inject(method = "writeToNBT", at = @At("RETURN"))
++    private void eap$writeTaskPatterns(CallbackInfoReturnable<CompoundTag> cir) {
++        CraftingTaskPatternNbt.writeTasks(cir.getReturnValue(), this.tasks,
++                ExecutingCraftingJobTaskProgressAccessor::extendedae_plus$getValue);
++    }
++
++    @WrapOperation(method = "<init>(Lnet/minecraft/nbt/CompoundTag;Lappeng/crafting/execution/ExecutingCraftingJob$CraftingDifferenceListener;Lappeng/crafting/execution/CraftingCpuLogic;)V",
++            at = @At(value = "INVOKE",
++                    target = "Lappeng/api/stacks/AEItemKey;fromTag(Lnet/minecraft/nbt/CompoundTag;)Lappeng/api/stacks/AEItemKey;"))
++    private AEItemKey eap$captureTask(CompoundTag item, Operation<AEItemKey> original) {
++        this.eap$pendingTask = item;
++        return original.call(item);
++    }
++
++    @WrapOperation(method = "<init>(Lnet/minecraft/nbt/CompoundTag;Lappeng/crafting/execution/ExecutingCraftingJob$CraftingDifferenceListener;Lappeng/crafting/execution/CraftingCpuLogic;)V",
++            at = @At(value = "INVOKE",
++                    target = "Lappeng/api/crafting/PatternDetailsHelper;decodePattern(Lappeng/api/stacks/AEItemKey;Lnet/minecraft/world/level/Level;)Lappeng/api/crafting/IPatternDetails;"))
++    private IPatternDetails eap$restoreTaskPattern(AEItemKey what, Level level, Operation<IPatternDetails> original) {
++        var item = this.eap$pendingTask;
++        this.eap$pendingTask = null;
++        return CraftingTaskPatternNbt.restore(original.call(what, level), item);
++    }
++}
+diff --git a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
+index 86c52df5..d64687c4 100644
+--- a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
++++ b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
+@@ -5,6 +5,7 @@ import appeng.api.implementations.blockentities.PatternContainerGroup;
+ import appeng.client.gui.AEBaseScreen;
+ import appeng.client.gui.Icon;
+ import appeng.client.gui.me.patternaccess.PatternContainerRecord;
++import appeng.client.gui.me.patternaccess.PatternSlot;
+ import appeng.client.gui.style.ScreenStyle;
+ import appeng.client.gui.widgets.AETextField;
+ import appeng.client.gui.widgets.IconButton;
+@@ -24,6 +25,7 @@ import com.google.common.collect.HashMultimap;
+ import net.minecraft.client.gui.GuiGraphics;
+ import net.minecraft.client.gui.components.Button;
+ import net.minecraft.client.gui.components.Tooltip;
++import net.minecraft.client.renderer.Rect2i;
+ import net.minecraft.core.BlockPos;
+ import net.minecraft.core.Direction;
+ import net.minecraft.network.chat.Component;
+@@ -42,6 +44,8 @@ import com.extendedae_plus.mixin.extendedae.accessor.GuiExPatternTerminalSlotsRo
+ import java.lang.reflect.Constructor;
+ import java.util.ArrayList;
+ import java.util.HashMap;
++import java.util.IdentityHashMap;
++import java.util.List;
+ import java.util.Map;
+ import java.util.Set;
+ 
+@@ -73,12 +77,18 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+     @Unique private final Map<Integer, Button> openUIButtons = new HashMap<>();
+     @Unique private IconButton eap$toggleSlotsButton;
+     @Unique private IconButton eap$mergeEmptySlotsButton;
++    @Unique private IconButton eap$searchFilterButton;
+ 
+     @Unique private static Boolean eap$lastShowSlotsState = null;
+     @Unique private static Boolean eap$lastMergeEmptySlotsState = null;
++    @Unique private static Boolean eap$lastOnlyMatchingState = null;
+ 
+     @Unique private boolean eap$showSlots = true;
+     @Unique private boolean eap$mergeEmptySlots = true;
++    /** true: while searching, show only the matching pattern slots of each provider. */
++    @Unique private boolean eap$onlyMatching = false;
++    /** Filtered SlotsRow -> real inventory slot indices shown in that row (identity keyed). */
++    @Unique private final IdentityHashMap<Object, int[]> eap$rowSlotIndices = new IdentityHashMap<>();
+     @Unique private long currentlyChoicePatterProvider = -1; // 当前选择的样板供应器ID
+ 
+     // 按钮更新/缓存状态，避免每帧重建
+@@ -187,6 +197,9 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+     /* ----- Shadow 方法 ----- */
+     @Shadow(remap = false) private void refreshList() {}
+     @Shadow(remap = false) private void resetScrollbar() {}
++    @Shadow(remap = false) private boolean itemStackMatchesSearchTerm(ItemStack itemStack, List<String> filterTokens, boolean checkOut) { return false; }
++    @Shadow(remap = false) @Final private Map<String, Set<Object>> cachedSearches;
++    @Shadow(remap = false) private boolean needsRefresh;
+ 
+     /* ----- 构造注入：创建切换按钮（只设置状态并触发一次 refresh） ----- */
+     @Inject(method = "<init>", at = @At("TAIL"), remap = false)
+@@ -198,6 +211,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+         if (eap$lastMergeEmptySlotsState == null) {
+             eap$lastMergeEmptySlotsState = ModConfig.INSTANCE.patternTerminalMergeEmptySlotsDefault;
+         }
++        if (eap$lastOnlyMatchingState == null) {
++            eap$lastOnlyMatchingState = ModConfig.INSTANCE.patternTerminalOnlyShowMatchingPatternsDefault;
++        }
++        this.eap$onlyMatching = eap$lastOnlyMatchingState;
+         this.eap$showSlots = eap$lastShowSlotsState;
+         this.eap$mergeEmptySlots = eap$lastMergeEmptySlotsState;
+ 
+@@ -231,6 +248,22 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+             }
+         };
+ 
++        // 搜索结果过滤模式按钮：仅显示匹配的样板 / 显示匹配样板所在机器的全部样板
++        this.eap$searchFilterButton = new IconButton((b) -> {
++            this.eap$onlyMatching = !this.eap$onlyMatching;
++            eap$lastOnlyMatchingState = this.eap$onlyMatching;
++            ModConfig.setPatternTerminalOnlyShowMatchingPatterns(this.eap$onlyMatching);
++            this.buttonsDirty = true;
++            this.refreshList();
++            this.resetScrollbar();
++        }) {
++            @Override
++            protected Icon getIcon() {
++                return eap$onlyMatching ? Icon.VIEW_MODE_STORED : Icon.VIEW_MODE_ALL;
++            }
++        };
++        this.eap$searchFilterButton.setTooltip(eap$searchFilterTooltip());
++
+         // 设置按钮提示文本
+         this.eap$toggleSlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.toggle_slots")));
+         this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.merge_empty_slots")));
+@@ -238,6 +271,163 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+         // 添加到左侧工具栏
+         this.addToLeftToolbar(this.eap$toggleSlotsButton);
+         this.addToLeftToolbar(this.eap$mergeEmptySlotsButton);
++        this.addToLeftToolbar(this.eap$searchFilterButton);
++    }
++
++    @Unique
++    private Tooltip eap$searchFilterTooltip() {
++        String current = this.eap$onlyMatching
++                ? "gui.expatternprovider.search_only_matching"
++                : "gui.expatternprovider.search_whole_machine";
++        String other = this.eap$onlyMatching
++                ? "gui.expatternprovider.search_whole_machine"
++                : "gui.expatternprovider.search_only_matching";
++        return Tooltip.create(Component.translatable(current)
++                .append(Component.literal("\n"))
++                .append(Component.translatable("gui.expatternprovider.search_click_to_switch", Component.translatable(other))
++                        .withStyle(net.minecraft.ChatFormatting.GRAY)));
++    }
++
++    /** Filtered rows hold fixed slot indices, so re-filter when a provider's slots change. */
++    @Inject(method = "postIncrementalUpdate", at = @At("TAIL"), remap = false)
++    private void eap$refilterOnIncrementalUpdate(long inventoryId, it.unimi.dsi.fastutil.ints.Int2ObjectMap<ItemStack> slots, CallbackInfo ci) {
++        if (!this.eap$rowSlotIndices.isEmpty()) {
++            this.cachedSearches.clear();
++            this.needsRefresh = true;
++        }
++    }
++
++    /** True when either search box has text. */
++    @Unique
++    private boolean eap$searchActive() {
++        return (this.searchOutField != null && !this.searchOutField.getValue().isEmpty())
++                || (this.searchInField != null && !this.searchInField.getValue().isEmpty());
++    }
++
++    /**
++     * 在 only-matching 模式下，把每个供应器的 SlotsRow 压缩为仅包含匹配槽位的行。
++     * 名称匹配但没有任何槽位匹配的供应器保持原样（否则整个供应器会消失）。
++     */
++    @Unique
++    @SuppressWarnings("unchecked")
++    private void eap$filterRowsToMatchingSlots() {
++        ArrayList<Object> oldRows = (ArrayList<Object>) rows;
++        ArrayList<Object> newRows = new ArrayList<>();
++        HashMap<Integer, HighlightButton> newHighlightBtns = new HashMap<>();
++        // same token rules as the stock refreshList, so each slot must satisfy BOTH search boxes
++        List<String> outputTokens = eap$tokenize(this.searchOutField.getValue().trim().toLowerCase());
++        List<String> inputTokens = eap$tokenize(this.searchInField.getValue().trim().toLowerCase());
++        int i = 0;
++        while (i < oldRows.size()) {
++            Object row = oldRows.get(i);
++            if (!eap$isSlotsRow(row)) {
++                newRows.add(row);
++                i++;
++                continue;
++            }
++            PatternContainerRecord container = ((GuiExPatternTerminalSlotsRowAccessor) row).getContainer();
++            int end = i;
++            while (end < oldRows.size()
++                    && eap$isSlotsRow(oldRows.get(end))
++                    && ((GuiExPatternTerminalSlotsRowAccessor) oldRows.get(end)).getContainer() == container) {
++                end++;
++            }
++            var inv = container.getInventory();
++            ArrayList<Integer> hits = new ArrayList<>();
++            for (int k = 0; k < inv.size(); k++) {
++                ItemStack stack = inv.getStackInSlot(k);
++                if (stack.isEmpty()) continue;
++                boolean match = outputTokens.isEmpty() || this.itemStackMatchesSearchTerm(stack, outputTokens, true);
++                if (match && !inputTokens.isEmpty()) {
++                    match = this.itemStackMatchesSearchTerm(stack, inputTokens, false);
++                }
++                if (match) {
++                    hits.add(k);
++                }
++            }
++            int newStart = newRows.size();
++            ArrayList<Object> chunkRows = new ArrayList<>();
++            ArrayList<int[]> chunkIdx = new ArrayList<>();
++            for (int c = 0; c < hits.size(); c += 9) {
++                int n = Math.min(9, hits.size() - c);
++                int[] idx = new int[n];
++                for (int q = 0; q < n; q++) {
++                    idx[q] = hits.get(c + q);
++                }
++                // offset 0 keeps the vanilla drawFG's PatternSlot(offset + col) reads inside the inventory
++                Object r = eap$createSlotsRow(container, 0, n);
++                if (r == null) {
++                    chunkRows = null;
++                    break;
++                }
++                chunkRows.add(r);
++                chunkIdx.add(idx);
++            }
++            if (chunkRows == null || chunkRows.isEmpty()) {
++                for (int k = i; k < end; k++) {
++                    newRows.add(oldRows.get(k));
++                }
++            } else {
++                for (int k = 0; k < chunkRows.size(); k++) {
++                    this.eap$rowSlotIndices.put(chunkRows.get(k), chunkIdx.get(k));
++                    newRows.add(chunkRows.get(k));
++                }
++            }
++            if (highlightBtns.containsKey(i)) {
++                newHighlightBtns.put(newStart, highlightBtns.get(i));
++            }
++            i = end;
++        }
++        oldRows.clear();
++        oldRows.addAll(newRows);
++        highlightBtns.clear();
++        highlightBtns.putAll(newHighlightBtns);
++        this.resetScrollbar();
++    }
++
++    /** Same rules as ExtendedAE's FCUtil.tokenize (not present in the dev dependency). */
++    @Unique
++    private static List<String> eap$tokenize(String text) {
++        ArrayList<String> tokens = new ArrayList<>();
++        for (String token : text.trim().toLowerCase().split(" ")) {
++            if (!token.isBlank()) tokens.add(token.trim());
++        }
++        return tokens;
++    }
++
++    @Unique
++    private static boolean eap$isSlotsRow(Object row) {
++        return row.getClass().getName().endsWith(".GuiExPatternTerminal$SlotsRow");
++    }
++
++    /**
++     * drawFG 末尾：用真实槽位下标重建可见行的 PatternSlot（过滤模式下行与槽位下标不再连续）。
++     */
++    @Unique
++    private void eap$rebuildFilteredSlots() {
++        this.menu.slots.removeIf(slot -> slot instanceof PatternSlot);
++        int scroll = scrollbar.getCurrentScroll();
++        for (int i = 0; i < this.visibleRows; i++) {
++            int rowIndex = scroll + i;
++            if (rowIndex >= rows.size()) break;
++            Object row = rows.get(rowIndex);
++            if (!eap$isSlotsRow(row)) continue;
++            GuiExPatternTerminalSlotsRowAccessor accessor = (GuiExPatternTerminalSlotsRowAccessor) row;
++            int[] indices = this.eap$rowSlotIndices.get(row);
++            for (int col = 0; col < accessor.getSlots(); col++) {
++                int slotIndex = indices != null ? indices[col] : accessor.getOffset() + col;
++                this.menu.slots.add(new PatternSlot(accessor.getContainer(), slotIndex, col * 18 + 22, (i + 1) * 18 + 34));
++            }
++        }
++    }
++
++    /** 过滤模式下，原版 drawFG 按连续槽位下标绘制的暗化/高亮不再对应，改由 EAP 末尾的高亮绘制负责。 */
++    @Override
++    protected void fillRect(GuiGraphics guiGraphics, Rect2i rect, int color) {
++        if (!this.eap$rowSlotIndices.isEmpty()) {
++            return;
++        }
++        super.fillRect(guiGraphics, rect, color);
+     }
+ 
+     @Inject(method = "refreshList", at = @At("HEAD"), remap = false)
+@@ -254,6 +444,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+             );
+             this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(tooltip));
+         }
++        if (this.eap$searchFilterButton != null) {
++            this.eap$searchFilterButton.setTooltip(eap$searchFilterTooltip());
++        }
++        this.eap$rowSlotIndices.clear();
+         // 清理并标记需要重建 UI 按钮（但不在此处做重建）
+         this.openUIButtons.values().forEach(this::removeWidget);
+         this.openUIButtons.clear();
+@@ -266,6 +460,16 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+      */
+     @Inject(method = "refreshList", at = @At("TAIL"), remap = false)
+     private void onRefreshListEnd(CallbackInfo ci) {
++        if (this.eap$onlyMatching && this.eap$showSlots && eap$searchActive()) {
++            try {
++                eap$filterRowsToMatchingSlots();
++            } catch (Throwable e) {
++                this.eap$rowSlotIndices.clear();
++                e.printStackTrace();
++            }
++            this.buttonsDirty = true;
++            return;
++        }
+         if (!this.eap$showSlots || this.eap$mergeEmptySlots) {
+             try {
+                 HashMap<Integer, HighlightButton> newHighlightBtns = new HashMap<>();
+@@ -368,6 +572,9 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+      */
+     @Inject(method = "drawFG", at = @At("TAIL"), remap = false)
+     private void eap$afterDrawFG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, CallbackInfo ci) {
++        if (!this.eap$rowSlotIndices.isEmpty()) {
++            eap$rebuildFilteredSlots();
++        }
+         try {
+             int currentScroll = scrollbar.getCurrentScroll();
+             int rowsSize = rows.size();
+diff --git a/src/main/java/com/extendedae_plus/network/PickFromWirelessC2SPacket.java b/src/main/java/com/extendedae_plus/network/PickFromWirelessC2SPacket.java
+index 58ef9a3d..28978220 100644
+--- a/src/main/java/com/extendedae_plus/network/PickFromWirelessC2SPacket.java
++++ b/src/main/java/com/extendedae_plus/network/PickFromWirelessC2SPacket.java
+@@ -127,7 +127,7 @@ public class PickFromWirelessC2SPacket {
+ 
+                 if (handIsEmpty || handIsDifferentItem) {
+                     var craftingService = grid.getCraftingService();
+-                    if (craftingService.isCraftable(targetKey)) {
++                    if (craftingService.isCraftable(targetKey) || craftingService.canEmitFor(targetKey)) {
+                         // 主手为空一组
+                         var locator = located.createMenuLocator(player);
+                         if (locator != null) {
+diff --git a/src/main/java/com/extendedae_plus/network/PullFromJeiOrCraftC2SPacket.java b/src/main/java/com/extendedae_plus/network/PullFromJeiOrCraftC2SPacket.java
+index 44053bcd..cbf0d2ca 100644
+--- a/src/main/java/com/extendedae_plus/network/PullFromJeiOrCraftC2SPacket.java
++++ b/src/main/java/com/extendedae_plus/network/PullFromJeiOrCraftC2SPacket.java
+@@ -73,7 +73,7 @@ public class PullFromJeiOrCraftC2SPacket {
+ 
+             // 无库存时：若可合成则打开下单界面
+             var craftingService = grid.getCraftingService();
+-            if (!craftingService.isCraftable(what)) return;
++            if (!craftingService.isCraftable(what) && !craftingService.canEmitFor(what)) return;
+ 
+             var locator = located.createMenuLocator(player);
+             if (locator != null) {
+diff --git a/src/main/java/com/extendedae_plus/network/crafting/OpenCraftFromJeiC2SPacket.java b/src/main/java/com/extendedae_plus/network/crafting/OpenCraftFromJeiC2SPacket.java
+index 717938e4..5ce9af0d 100644
+--- a/src/main/java/com/extendedae_plus/network/crafting/OpenCraftFromJeiC2SPacket.java
++++ b/src/main/java/com/extendedae_plus/network/crafting/OpenCraftFromJeiC2SPacket.java
+@@ -51,7 +51,7 @@ public class OpenCraftFromJeiC2SPacket {
+             if (grid == null) return;
+ 
+             var craftingService = grid.getCraftingService();
+-            if (!craftingService.isCraftable(what)) {
++            if (!craftingService.isCraftable(what) && !craftingService.canEmitFor(what)) {
+                 String name = what.getDisplayName().getString();
+                 if (name != null && !name.isEmpty()) {
+                     ModNetwork.CHANNEL.sendTo(new SetSearchTextS2CPacket(name), player.connection.connection,
+diff --git a/src/main/java/com/extendedae_plus/network/crafting/SetSearchTextS2CPacket.java b/src/main/java/com/extendedae_plus/network/crafting/SetSearchTextS2CPacket.java
+index 75438372..8488845c 100644
+--- a/src/main/java/com/extendedae_plus/network/crafting/SetSearchTextS2CPacket.java
++++ b/src/main/java/com/extendedae_plus/network/crafting/SetSearchTextS2CPacket.java
+@@ -4,7 +4,8 @@ import appeng.client.gui.me.common.MEStorageScreen;
+ import com.extendedae_plus.mixin.ae2.accessor.MEStorageScreenAccessor;  
+ import com.extendedae_plus.mixin.extendedae.accessor.GuiExPatternTerminalAccessor;  
+ import com.glodblock.github.extendedae.client.gui.GuiExPatternTerminal;  
+-import net.minecraft.client.Minecraft;  
++import net.minecraft.client.Minecraft;
++import net.minecraft.client.resources.language.I18n;  
+ import net.minecraft.network.FriendlyByteBuf;  
+ import net.minecraftforge.api.distmarker.Dist;  
+ import net.minecraftforge.api.distmarker.OnlyIn;
+@@ -34,18 +35,19 @@ public class SetSearchTextS2CPacket {
+   
+     @OnlyIn(Dist.CLIENT)  
+     private static void handleClient(SetSearchTextS2CPacket msg) {  
+-        var screen = Minecraft.getInstance().screen;  
++        var screen = Minecraft.getInstance().screen;
++        var text = I18n.exists(msg.text) ? I18n.get(msg.text) : msg.text;  
+         if (screen instanceof MEStorageScreen<?> me) {  
+             try {  
+                 MEStorageScreenAccessor acc = (MEStorageScreenAccessor) me;  
+-                acc.eap$getSearchField().setValue(msg.text);  
+-                acc.eap$setSearchText(msg.text);  
++                acc.eap$getSearchField().setValue(text);  
++                acc.eap$setSearchText(text);  
+             } catch (Throwable ignored) {  
+             }  
+         } else if (screen instanceof GuiExPatternTerminal<?> gpt) {  
+             try {  
+                 GuiExPatternTerminalAccessor acc = (GuiExPatternTerminalAccessor) gpt;  
+-                acc.getSearchOutField().setValue(msg.text);  
++                acc.getSearchOutField().setValue(text);  
+             } catch (Throwable ignored) {  
+             }  
+         }  
+diff --git a/src/main/java/com/extendedae_plus/util/crafting/StrictMolecularAssemblerPattern.java b/src/main/java/com/extendedae_plus/util/crafting/StrictMolecularAssemblerPattern.java
+index aa2ca5f3..327c3092 100644
+--- a/src/main/java/com/extendedae_plus/util/crafting/StrictMolecularAssemblerPattern.java
++++ b/src/main/java/com/extendedae_plus/util/crafting/StrictMolecularAssemblerPattern.java
+@@ -28,6 +28,8 @@ public final class StrictMolecularAssemblerPattern implements IMolecularAssemble
+     private final IMolecularAssemblerSupportedPattern delegate;
+     private final IInput[] strictInputs;
+     private final Map<Integer, AEItemKey> strictSlotInputs;
++    /** 首次查询时才计算：供应者补查每次都会临时包装样板，不必为它跑配方返还计算。 */
++    private @Nullable Boolean sequentialCrafting;
+     private boolean allowScaling = true;
+     private int multiplierLimit = DEFAULT_SUPER_MATRIX_BATCH_SIZE;
+ 
+@@ -89,7 +91,10 @@ public final class StrictMolecularAssemblerPattern implements IMolecularAssemble
+ 
+     @Override
+     public boolean eap$allowScaling() {
+-        return this.allowScaling;
++        if (this.sequentialCrafting == null) {
++            this.sequentialCrafting = this.detectSequentialCrafting();
++        }
++        return this.allowScaling && !this.sequentialCrafting;
+     }
+ 
+     @Override
+@@ -166,6 +171,29 @@ public final class StrictMolecularAssemblerPattern implements IMolecularAssemble
+         return slots;
+     }
+ 
++    /**
++     * 与 AE2 CraftingTreeProcess.updateLimitQty 同一口径：输入带返还物或输出即输入时，
++     * 计划逐次模拟并复用同一份材料，批量发配会一次要求多份而永远凑不齐。
++     */
++    private boolean detectSequentialCrafting() {
++        for (var input : this.strictInputs) {
++            var possibleInputs = input.getPossibleInputs();
++            if (possibleInputs.length == 0) {
++                continue;
++            }
++            var primaryInput = possibleInputs[0];
++            if (input.getRemainingKey(primaryInput.what()) != null) {
++                return true;
++            }
++            for (var output : this.delegate.getOutputs()) {
++                if (output != null && output.what().matches(primaryInput)) {
++                    return true;
++                }
++            }
++        }
++        return false;
++    }
++
+     private static final class StrictInput implements IInput {
+         private final IInput delegate;
+         private final GenericStack[] primaryOnly;
+diff --git a/src/main/java/com/extendedae_plus/util/smartDoubling/CraftingTaskPatternNbt.java b/src/main/java/com/extendedae_plus/util/smartDoubling/CraftingTaskPatternNbt.java
+new file mode 100644
+index 00000000..afb8a71f
+--- /dev/null
++++ b/src/main/java/com/extendedae_plus/util/smartDoubling/CraftingTaskPatternNbt.java
+@@ -0,0 +1,90 @@
++package com.extendedae_plus.util.smartDoubling;
++
++import appeng.api.crafting.IPatternDetails;
++import appeng.blockentity.crafting.IMolecularAssemblerSupportedPattern;
++import com.extendedae_plus.api.crafting.ScaledMolecularAssemblerPattern;
++import com.extendedae_plus.api.crafting.ScaledProcessingPattern;
++import com.extendedae_plus.util.crafting.StrictMolecularAssemblerPattern;
++import net.minecraft.nbt.CompoundTag;
++import net.minecraft.nbt.ListTag;
++import net.minecraft.nbt.Tag;
++import org.jetbrains.annotations.Nullable;
++
++import java.util.Map;
++import java.util.function.ToLongFunction;
++
++/**
++ * 合成任务存档时保留样板包装（缩放倍率与超级矩阵 Strict 包装）。
++ *
++ * <p>AE2 与 AdvancedAE 的 ExecutingCraftingJob 只按样板定义写入任务，读档再用定义解码出裸样板：
++ * 缩放样板丢失倍率，任务退化为「原样板 × 剩余批次」而永远凑不够数量，同一样板的多个倍率还会
++ * 因定义相同互相覆盖；Strict 包装丢失后，AE2 会按裸样板的替换候选投料。
++ */
++public final class CraftingTaskPatternNbt {
++
++    private static final String NBT_TASKS = "tasks";
++    private static final String NBT_CRAFTING_PROGRESS = "#craftingProgress";
++    private static final String NBT_MULTIPLIER = "extendedae_plus:multiplier";
++    private static final String NBT_STRICT = "extendedae_plus:strict";
++
++    private CraftingTaskPatternNbt() {}
++
++    /**
++     * 按原格式重写任务列表并附加包装信息；没有需要保留的包装时保持原样。
++     */
++    public static <T> void writeTasks(CompoundTag data, Map<IPatternDetails, T> tasks, ToLongFunction<T> progress) {
++        if (tasks.keySet().stream().noneMatch(pattern -> getMultiplier(pattern) > 0 || isStrict(pattern))) {
++            return;
++        }
++        var list = new ListTag();
++        for (var entry : tasks.entrySet()) {
++            var pattern = entry.getKey();
++            var item = pattern.getDefinition().toTag();
++            item.putLong(NBT_CRAFTING_PROGRESS, progress.applyAsLong(entry.getValue()));
++            long multiplier = getMultiplier(pattern);
++            if (multiplier > 0) {
++                item.putLong(NBT_MULTIPLIER, multiplier);
++            }
++            if (isStrict(pattern)) {
++                item.putBoolean(NBT_STRICT, true);
++            }
++            list.add(item);
++        }
++        data.put(NBT_TASKS, list);
++    }
++
++    /**
++     * 按任务条目记录的包装信息重建读档解码出的裸样板。
++     */
++    public static @Nullable IPatternDetails restore(@Nullable IPatternDetails decoded, @Nullable CompoundTag item) {
++        if (decoded == null || item == null) {
++            return decoded;
++        }
++        var pattern = decoded;
++        if (item.getBoolean(NBT_STRICT) && pattern instanceof IMolecularAssemblerSupportedPattern molecularPattern) {
++            pattern = StrictMolecularAssemblerPattern.wrap(molecularPattern);
++        }
++        long multiplier = item.contains(NBT_MULTIPLIER, Tag.TAG_LONG) ? item.getLong(NBT_MULTIPLIER) : 0;
++        if (multiplier > 0) {
++            pattern = PatternScaler.createScaled(pattern, multiplier);
++        }
++        return pattern;
++    }
++
++    private static long getMultiplier(IPatternDetails pattern) {
++        if (pattern instanceof ScaledProcessingPattern scaled) {
++            return scaled.getMultiplier();
++        }
++        if (pattern instanceof ScaledMolecularAssemblerPattern scaled) {
++            return scaled.getMultiplier();
++        }
++        return 0;
++    }
++
++    private static boolean isStrict(IPatternDetails pattern) {
++        if (pattern instanceof ScaledMolecularAssemblerPattern scaled) {
++            return scaled.getOriginal() instanceof StrictMolecularAssemblerPattern;
++        }
++        return pattern instanceof StrictMolecularAssemblerPattern;
++    }
++}
+diff --git a/src/main/resources/assets/extendedae_plus/lang/en_us.json b/src/main/resources/assets/extendedae_plus/lang/en_us.json
+index 80714ec1..0479b397 100644
+--- a/src/main/resources/assets/extendedae_plus/lang/en_us.json
++++ b/src/main/resources/assets/extendedae_plus/lang/en_us.json
+@@ -4,6 +4,9 @@
+   "gui.expatternprovider.show_slots": "Show Slots",
+   "gui.expatternprovider.merge_empty_slots": "Merge Empty Slots",
+   "gui.expatternprovider.unmerge_empty_slots": "Unmerge Empty Slots",
++  "gui.expatternprovider.search_only_matching": "Only show pattern search results",
++  "gui.expatternprovider.search_whole_machine": "Show all patterns in a machine matching search results",
++  "gui.expatternprovider.search_click_to_switch": "Click to switch to: %s",
+   "gui.expatternprovider.clear_selection": "Clear Selection",
+   "tooltip.extendedae_plus.show_pattern_scaling_controls": "Show Pattern Scaling Controls",
+   "tooltip.extendedae_plus.hide_pattern_scaling_controls": "Hide Pattern Scaling Controls",
+diff --git a/src/main/resources/extendedae_plus.mixins.json b/src/main/resources/extendedae_plus.mixins.json
+index 7affeaa0..23681f99 100644
+--- a/src/main/resources/extendedae_plus.mixins.json
++++ b/src/main/resources/extendedae_plus.mixins.json
+@@ -53,6 +53,7 @@
+     "advancedae.accessor.AdvExecutingCraftingJobAccessor",
+     "advancedae.crafting.AdvCraftingCPULogicManualWaitingMixin",
+     "advancedae.crafting.AdvCraftingCPULogicPatternPowerMixin",
++    "advancedae.crafting.AdvExecutingCraftingJobPatternNbtMixin",
+     "advancedae.accessor.AdvExecutingCraftingJobTaskProgressAccessor",
+     "advancedae.compat.AdvPatternProviderLogicHostMirrorBridgeMixin",
+     "advancedae.compat.AdvPatternProviderLogicChannelCardMixin",
+@@ -82,6 +83,7 @@
+     "ae2.autopattern.CraftingCalculationMixin",
+     "ae2.autopattern.CraftingServiceGetProvidersMixin",
+     "ae2.autopattern.CraftingCpuLogicPatternPowerMixin",
++    "ae2.autopattern.ExecutingCraftingJobPatternNbtMixin",
+     "ae2.autopattern.CraftingSimulationStateAccessor",
+     "ae2.autopattern.CraftingSimulationStateMixin",
+     "ae2.autopattern.PatternProviderLogicContainsModifyMixin",

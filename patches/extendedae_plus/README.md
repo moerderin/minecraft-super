@@ -1,40 +1,34 @@
-# ExtendedAE Plus 1.6.3, client pattern search filter
+# ExtendedAE Plus 1.6.3, combined patch
 
-**CLIENT ONLY.** `extendedae_plus-1.6.3-searchfilter.jar` replaces the stock `extendedae_plus-1.6.3.jar`
-in the client's `mods` folder. Do not put it on the server. The server keeps its own ExtendedAE Plus jar.
+**CLIENT AND SERVER.** `extendedae_plus-1.6.3-combined.jar` replaces the stock `extendedae_plus-1.6.3.jar`
+(and the earlier `-searchfilter` and `-SERVERONLY-reloadfix` jars) in the `mods` folder of every client and
+of the server. The network protocol is unchanged, so clients and servers on the older jars can still connect.
 
-Built from stock 1.6.3, not from the server-only reloadfix jar.
+SHA-256 of `extendedae_plus-1.6.3-combined.jar`:
 
-SHA-256 of `extendedae_plus-1.6.3-searchfilter.jar`:
-
-    8594d33503823609a63f054fe8e4946c545c5358090c6054d99f7b47a889f2cd
+    a87ad808507903ae149ab6116956150cf1f27adbcbc090641d3f1498c8bdcb68
 
 ## What it adds
 
-A toggle on the ME Extended Pattern Access Terminal with two modes:
-
-- "Only show pattern search results"
-- "Show all patterns in a machine matching search results"
-
-With the filtered view, a pattern is shown only if it matches both search boxes (the output box and the
-input box), using the same token rules as stock ExtendedAE. The filtered view updates live when patterns
-are added or removed. The toggle saves only its own config key.
+- **Pattern search filter** (client): a toggle on the ME Extended Pattern Access Terminal between "Only show
+  pattern search results" and "Show all patterns in a machine matching search results".
+- **Reload fix** (server): back-port of upstream 1.6.4 fix 030f340f, so Super Assembler Matrix jobs resume
+  after a restart.
+- **JEI middle-click** (server): items provided only by a level emitter with a Crafting Card now open the
+  craft screen, as they do in the AE2 terminal. Shift+left-click and wireless pick block too.
+- **Fallback search name** (client): if the server sends a raw translation key, the client translates it.
 
 ## What changed
 
-`extendedae_plus-1.6.3-searchfilter.patch` is the source patch against stock 1.6.3. It touches three files:
-
-- `config/ModConfig.java` (stores the toggle)
-- `mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java` (the terminal screen)
-- `assets/extendedae_plus/lang/en_us.json` (toggle labels)
+`extendedae_plus-1.6.3-combined.patch` is the source diff against upstream 1.6.3 (GaLicn/ExtendedAE_Plus,
+commit eae9ebbc). Built with `./gradlew build`.
 
 ## Status
 
-- v1 was verified working in game by the user.
-- The current build (SHA-256 `8594d335...`, with both-box matching, live updates and the own-key save) compiles
-  only. It is not yet tested in game.
+- Compiles. Compared entry by entry with the two jars it replaces: nothing missing.
+- **Not yet tested in game.**
 
 ## Install
 
-Replace the stock jar with this one on the client, then restart the game. To check whether an install
-is current, compare its SHA-256 with the hash above.
+Replace any other ExtendedAE Plus jar with this one, then restart. Keep only one jar with mod id
+`extendedae_plus`.
