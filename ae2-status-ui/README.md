@@ -107,9 +107,9 @@ With this mod (0.4.0 or later) on both the server and the client, operators get 
 
 ### Requesters screen (0.8.0 or later on both sides)
 
-With [ME Requester](https://www.curseforge.com/minecraft/mc-mods/merequester) on the server, the Crafting Status screen shows a **Requesters** button (**Req** on a narrow screen), at the bottom right of the job header, while one of the network's requesters is in range. In range means in your dimension and within 16 blocks of you. The server setting `requesterRange` in `config/ae2statusui-common.toml` changes the distance; 0 means any requester on the network, in any dimension.
+With [ME Requester](https://www.curseforge.com/minecraft/mc-mods/merequester) on the server, the Crafting Status screen shows a **Requesters** button (**Req** on a narrow screen), at the bottom right of the job header, when the network has a requester, at any distance and in any dimension. A server that wants a distance limit can set `requesterRange` (blocks, in the player's dimension) in `config/ae2statusui-common.toml`; it is 0, no limit, by default (0.8.1 or later).
 
-- **One list** of every used slot of the requesters in range, A to Z: on/off, item, stock, Keep, Batch and status. Narrow screens drop the Stock column (hover the row for it) and show the status as a coloured dot.
+- **One list** of every used slot of the requesters, A to Z: on/off, item, stock, Keep, Batch and status. Narrow screens drop the Stock column (hover the row for it) and show the status as a coloured dot.
 - **Search** by name, or `@mod`. The **All**, **Problems**, **Crafting** and **Off** buttons filter. An `x2` badge marks an item requested more than once; click it to see only those rows.
 - **Status** comes from the server: Offline, Crafting, Exporting, Off, Checking, Stocked, No pattern, Missing (hover for the items), No free CPU, CPU too small, Calculating and Waiting. Click **Crafting** to jump to that job's CPU.
 - **Edit** Keep or Batch in the row. Enter or Tab sends; Esc or clicking elsewhere reverts. `k`, `m` and `g` are accepted, and fluids and chemicals are in buckets.
@@ -117,7 +117,7 @@ With [ME Requester](https://www.curseforge.com/minecraft/mc-mods/merequester) on
 - **Several rows:** click a name to select (Shift for a range, Ctrl to add, Ctrl+A for all shown). Then turn them on or off (Space), set Keep or Batch, or remove them (Delete). Apply and Remove need a second click. A request that is crafting can't be removed.
 - **Add:** click **+ Add**, drag an item, fluid or chemical from JEI onto the panel, type Keep and Batch, press Enter. This needs JEI.
 - **Ctrl+Z** undoes the last edit that went through. Whatever part of an undo is refused stays for another Ctrl+Z. A removal it could not send back (item data the screen can't read, or a batch above 16,777,216) can't be undone, and the footer says so.
-- The server checks every edit: the requester must still be on the network and in range, and a value someone else changed meanwhile is not overwritten.
+- The server checks every edit: the requester must still be on the network, and a value someone else changed meanwhile is not overwritten.
 
 ## Install
 

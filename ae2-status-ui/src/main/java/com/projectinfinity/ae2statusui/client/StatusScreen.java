@@ -264,7 +264,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                             b -> minecraft.setScreen(new RequesterScreen(this, session)))
                     .bounds(jobX + jobW - 4 - w, headerY + 38, w, 16)
                     .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-                            "The requests of the ME Requesters in range: see, change and add them.")))
+                            "The requests of the ME Requesters on this network: see, change and add them.")))
                     .build());
             requestersButton.visible = RequesterState.inRange(menu) > 0;
         }

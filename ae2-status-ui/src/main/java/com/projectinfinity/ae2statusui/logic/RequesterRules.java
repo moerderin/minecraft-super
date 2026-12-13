@@ -5,7 +5,7 @@ import org.jetbrains.annotations.Nullable;
 
 /** The server's decisions about requester edits: range, bounds, stale edits, locks, free slots, rate. */
 public final class RequesterRules {
-    public static final int DEFAULT_RANGE = 16;
+    public static final int DEFAULT_RANGE = 0;
     public static final long MAX_KEEP = 1_000_000_000_000_000L;
     /** ME Requester's batch goes through a float, which is exact up to here. */
     public static final long MAX_BATCH = 16_777_216;

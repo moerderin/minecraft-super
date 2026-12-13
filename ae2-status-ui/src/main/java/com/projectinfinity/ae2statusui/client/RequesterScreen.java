@@ -797,7 +797,7 @@ public class RequesterScreen extends Screen {
 
     private void renderList(GuiGraphics gg, int mx, int my, long now) {
         String empty = list == null ? "Waiting for the server..."
-                : list.inRange() == 0 ? "No requester in range"
+                : list.inRange() == 0 ? "No requesters on this network"
                 : view.all().isEmpty() ? "No requests yet"
                 : shown.isEmpty() ? "Nothing matches" : null;
         if (empty != null) {
