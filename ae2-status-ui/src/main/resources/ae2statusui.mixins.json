@@ -6,9 +6,12 @@
   "refmap": "ae2statusui.refmap.json",
   "mixins": [
     "AdvancedAeCpuLogicClockMixin",
+    "AdvancedAeCpuLogicProfileMixin",
+    "AdvancedAeCpuLogicRotateMixin",
     "AdvancedAeCraftingJobMixin",
     "CraftingCpuLogicAccessor",
     "CraftingCpuLogicClockMixin",
+    "CraftingCpuLogicProfileMixin",
     "CraftingCalculationMixin",
     "CraftingServiceMixin",
     "CraftingTreeNodeMixin",

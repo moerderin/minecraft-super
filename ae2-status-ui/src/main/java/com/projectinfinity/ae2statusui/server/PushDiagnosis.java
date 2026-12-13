@@ -32,8 +32,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
+import java.util.TreeSet;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.Direction;
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.network.chat.Component;
 import net.minecraft.world.level.Level;
 import net.minecraft.world.level.block.entity.BlockEntity;
@@ -141,6 +143,90 @@ final class PushDiagnosis {
             warnOnce(e);
             return List.of();
         }
+    }
+
+    /**
+     * Where each pattern's ingredients go, as "block dimension x y z". With several providers or faces it is always
+     * the same one of them, whatever order AE2 offers them in. Patterns with no known place are left out.
+     */
+    static Map<IPatternDetails, String> machines(Iterable<IPatternDetails> patterns, CraftingService service) {
+        Map<IPatternDetails, String> out = new HashMap<>();
+        Map<ICraftingProvider, Optional<Probe>> probes = new IdentityHashMap<>();
+        for (IPatternDetails pattern : patterns) {
+            if (out.size() >= MAX_ITEMS) {
+                break;
+            }
+            try {
+                TreeSet<String> machines = new TreeSet<>();
+                TreeSet<String> providers = new TreeSet<>(); // used if no machine can be seen
+                int best = 0;
+                int asked = 0;
+                for (ICraftingProvider provider : service.getProviders(pattern)) {
+                    Probe p = probe(provider, probes);
+                    boolean seen = false;
+                    if (p != null) {
+                        for (Side side : p.sides) {
+                            int fit = fit(side, pattern);
+                            if (fit < 0) {
+                                continue;
+                            }
+                            seen = true;
+                            if (fit > best) {
+                                best = fit;
+                                machines.clear();
+                            }
+                            if (fit == best) {
+                                machines.add(describe(p.level, side.pos));
+                            }
+                        }
+                    }
+                    if (!seen) {
+                        BlockEntity be = blockEntityOf(provider);
+                        if (be != null && be.getLevel() != null) {
+                            providers.add(describe(be.getLevel(), be.getBlockPos()));
+                        }
+                    }
+                    if (++asked >= MAX_PROVIDERS) {
+                        break;
+                    }
+                }
+                TreeSet<String> from = machines.isEmpty() ? providers : machines;
+                if (!from.isEmpty()) {
+                    out.put(pattern, from.first());
+                }
+            } catch (RuntimeException | LinkageError e) {
+                warnOnce(e);
+            }
+        }
+        return out;
+    }
+
+    /**
+     * How surely the pattern's ingredients go to this side: 1 for a crafting machine, or a block that takes or already
+     * holds one of them; 0 for one that only has an inventory (AE2's own blocks show an empty one); -1 if it cannot
+     * take this kind of pattern.
+     */
+    private static int fit(Side side, IPatternDetails pattern) {
+        if (side.machine != null && side.machine.acceptsPlans()) {
+            return 1;
+        }
+        if (side.adapter == null || !pattern.supportsPushInputsToExternalInventory()) {
+            return -1;
+        }
+        for (IPatternDetails.IInput input : pattern.getInputs()) {
+            GenericStack[] possible = input.getPossibleInputs();
+            if (possible.length > 0
+                    && (side.adapter.insert(possible[0].what(), possible[0].amount(), Actionable.SIMULATE) > 0
+                    || side.adapter.containsPatternInput(Set.of(possible[0].what().dropSecondary())))) {
+                return 1;
+            }
+        }
+        return 0;
+    }
+
+    private static String describe(Level level, BlockPos pos) {
+        return BuiltInRegistries.BLOCK.getKey(level.getBlockState(pos).getBlock()) + " " + level.dimension().location()
+                + " " + pos.getX() + " " + pos.getY() + " " + pos.getZ();
     }
 
     /**
@@ -552,7 +638,7 @@ final class PushDiagnosis {
     }
 
     @Nullable
-    private static Object jobOf(Object logic) throws ReflectiveOperationException {
+    static Object jobOf(Object logic) throws ReflectiveOperationException {
         if (logic instanceof CraftingCpuLogic l) {
             return ((CraftingCpuLogicAccessor) (Object) l).ae2statusui$job();
         }
@@ -570,7 +656,7 @@ final class PushDiagnosis {
     }
 
     @Nullable
-    private static Object field(Object target, String name) throws ReflectiveOperationException {
+    static Object field(Object target, String name) throws ReflectiveOperationException {
         for (Class<?> c = target.getClass(); c != null; c = c.getSuperclass()) {
             try {
                 Field f = c.getDeclaredField(name);

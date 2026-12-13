@@ -3,6 +3,7 @@ package com.projectinfinity.ae2statusui;
 import com.projectinfinity.ae2statusui.net.Net;
 import com.projectinfinity.ae2statusui.server.CalcLog;
 import com.projectinfinity.ae2statusui.server.CalcTracker;
+import com.projectinfinity.ae2statusui.server.ProfileRecorder;
 import com.projectinfinity.ae2statusui.server.ServerClocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -24,5 +25,9 @@ public class Ae2StatusUi {
         MinecraftForge.EVENT_BUS.addListener(CalcTracker::onServerStopped);
         // Shared timers: turns the crafting CPUs' change reports into real changes once per tick (see ServerClocks).
         MinecraftForge.EVENT_BUS.addListener(ServerClocks::onServerTick);
+        // Craft profile: logs/ae2statusui-profile-*.json (see ProfileRecorder).
+        MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerTick);
+        MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerStopping);
+        MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerStopped);
     }
 }

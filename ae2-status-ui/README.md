@@ -73,6 +73,18 @@ Server time is the time spent building a calculation (AE2 snapshots the network'
 
 Settings are in `config/ae2statusui-common.toml`: `logCalculations` (on by default), `summarySeconds` and `slowCalculationMs`.
 
+### Craft profile (server, 0.7.0 or later)
+
+With this mod on the server, it keeps `logs/ae2statusui-profile-YYYY-MM-DD.json` in the server directory, for finding autocrafts that are consistently slow. It covers AE2 and Advanced AE crafting CPUs (not NeoECO's own). Nothing is needed on the clients and there are no settings.
+
+- **Per item:** how long jobs waited on it alone or with others, why its crafts were not being sent, how many jobs used it, how much was made, one of its patterns and its machine. **Per machine:** busy time and what it made. Also the slowest jobs.
+- Time in jobs that got nothing back for over 10 minutes, or on CPUs that were off, is counted separately.
+- The file explains its own fields, stays under 60,000 characters, is rewritten about once a minute and when the server stops, and is kept for 14 days. It also records what the profiler itself cost the server.
+
+### Quantum computer jobs that stop sending (server, 0.7.0 or later)
+
+With OmniSequence Transfinite installed, a large job on an Advanced AE quantum computer could stop sending steps it had every ingredient for: OmniSequence gives each job 2 ms per tick, and every tick started at the same first step. This mod now starts each tick one step later, so all of them get a turn. Nothing to configure.
+
 ### Why a craft is waiting (0.6.2 or later on both sides)
 
 A row with crafts still to send, and nothing out in a machine, says what is in the way instead of "Waiting to push" (once it has not changed for 10 seconds): Waiting for / Missing an ingredient, Machine busy, Machine not empty (blocking mode), Machine won't take it, Machine full (part sent), Locked, No machine at provider, Provider offline, No pattern provider, Can't check this provider, or Ready, not sent yet. Machine full (part sent) also shows on a row that is already out in a machine, when the provider is still holding the part that did not fit. Hold Shift over the row for details and the machine's position. The stall banner names the rows that are blocking the rest. AE2's pattern providers (including ExtendedAE's) and Advanced AE's are checked against the machine, including ExtendedAE Plus's advanced blocking. For any other kind of provider only locked, busy and missing ingredients can be told apart.
