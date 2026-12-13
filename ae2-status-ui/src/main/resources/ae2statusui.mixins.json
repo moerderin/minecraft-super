@@ -19,6 +19,7 @@
     "CraftingCpuMenuAccessor",
     "CraftingStatusMenuAccessor",
     "ExecutingCraftingJobMixin",
+    "MeRequesterPlanStateMixin",
     "PatternProviderLogicAccessor"
   ],
   "client": [

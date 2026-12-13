@@ -3,9 +3,12 @@ package com.projectinfinity.ae2statusui.net;
 import com.projectinfinity.ae2statusui.Ae2StatusUi;
 import com.projectinfinity.ae2statusui.client.CalcState;
 import com.projectinfinity.ae2statusui.client.LocateTracker;
+import com.projectinfinity.ae2statusui.client.RequesterState;
 import com.projectinfinity.ae2statusui.client.Session;
 import com.projectinfinity.ae2statusui.client.TreeState;
+import com.projectinfinity.ae2statusui.logic.RequesterRules;
 import com.projectinfinity.ae2statusui.server.CalcTracker;
+import com.projectinfinity.ae2statusui.server.RequesterService;
 import com.projectinfinity.ae2statusui.server.ServerClocks;
 import com.projectinfinity.ae2statusui.server.ServerLocate;
 import com.projectinfinity.ae2statusui.server.ServerTree;
@@ -33,10 +36,10 @@ import net.minecraftforge.network.simple.SimpleChannel;
  */
 public final class Net {
     /**
-     * "2" added the Calculating screen (messages 2 to 4), "3" Locate (5 and 6), "4" shared timers (7 and 8).
-     * Every version accepts every other.
+     * "2" added the Calculating screen (messages 2 to 4), "3" Locate (5 and 6), "4" shared timers (7 and 8), "5"
+     * the Requesters screen (9 to 12). Every version accepts every other.
      */
-    private static final String PROTOCOL = "4";
+    private static final String PROTOCOL = "5";
     private static final long MIN_REQUEST_GAP_MS = 200;
     private static final long MIN_CALC_GAP_MS = 250;
     private static final Map<ServerPlayer, Long> LAST_REQUEST = new WeakHashMap<>();
@@ -45,6 +48,11 @@ public final class Net {
     private static final long MIN_CLOCK_GAP_MS = 500;
     private static final Map<ServerPlayer, Long> LAST_CLOCK = new WeakHashMap<>();
     private static final Map<ServerPlayer, Integer> LAST_CLOCK_SERIAL = new WeakHashMap<>();
+    private static final long MIN_REQUESTER_LIST_GAP_MS = 250;
+    private static final long MIN_REQUESTER_SUMMARY_GAP_MS = 500;
+    private static final Map<ServerPlayer, Long> LAST_REQUESTER_LIST = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> LAST_REQUESTER_SUMMARY = new WeakHashMap<>();
+    private static final Map<ServerPlayer, RequesterRules.Bucket> REQUESTER_EDITS = new WeakHashMap<>();
 
     private static final ResourceLocation CHANNEL_NAME = new ResourceLocation(Ae2StatusUi.MOD_ID, "main");
     public static final SimpleChannel CHANNEL = NetworkRegistry.newSimpleChannel(
@@ -168,6 +176,56 @@ public final class Net {
                     () -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> Session.acceptClocks(msg)));
             ctx.get().setPacketHandled(true);
         }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(9, RequesterQuery.class, RequesterQuery::write, RequesterQuery::read, (msg, ctx) -> {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer player = ctx.get().getSender();
+                if (player == null) {
+                    return;
+                }
+                long now = System.currentTimeMillis();
+                Map<ServerPlayer, Long> asked = msg.full() ? LAST_REQUESTER_LIST : LAST_REQUESTER_SUMMARY;
+                long gap = msg.full() ? MIN_REQUESTER_LIST_GAP_MS : MIN_REQUESTER_SUMMARY_GAP_MS;
+                Long last = asked.get(player);
+                if (last != null && now - last < gap) {
+                    return; // the next poll covers it
+                }
+                asked.put(player, now);
+                RequesterList reply = RequesterService.list(player, msg);
+                if (reply != null) {
+                    CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), reply);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(10, RequesterList.class, RequesterList::write, RequesterList::read, (msg, ctx) -> {
+            ctx.get().enqueueWork(
+                    () -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT, () -> () -> RequesterState.accept(msg)));
+            ctx.get().setPacketHandled(true);
+        }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
+        CHANNEL.registerMessage(11, RequesterEdit.class, RequesterEdit::write, RequesterEdit::read, (msg, ctx) -> {
+            ctx.get().enqueueWork(() -> {
+                ServerPlayer player = ctx.get().getSender();
+                if (player == null) {
+                    return;
+                }
+                boolean allowed = REQUESTER_EDITS
+                        .computeIfAbsent(player, p -> new RequesterRules.Bucket(RequesterRules.EDIT_PACKETS,
+                                RequesterRules.EDIT_PERIOD_MS))
+                        .take(System.currentTimeMillis());
+                RequesterEditReply reply = allowed ? RequesterService.edit(player, msg)
+                        : RequesterEditReply.all(msg, RequesterRules.Code.RATE_LIMITED);
+                if (reply != null) {
+                    CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), reply);
+                }
+            });
+            ctx.get().setPacketHandled(true);
+        }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
+        CHANNEL.registerMessage(12, RequesterEditReply.class, RequesterEditReply::write, RequesterEditReply::read,
+                (msg, ctx) -> {
+                    ctx.get().enqueueWork(() -> DistExecutor.unsafeRunWhenOn(Dist.CLIENT,
+                            () -> () -> RequesterState.acceptReply(msg)));
+                    ctx.get().setPacketHandled(true);
+                }, Optional.of(NetworkDirection.PLAY_TO_CLIENT));
     }
 
     /** True if the server we are connected to has a version of this mod that can send trees. */
@@ -193,6 +251,12 @@ public final class Net {
     @OnlyIn(Dist.CLIENT)
     public static boolean serverHasClocks() {
         return serverProtocolAtLeast(4);
+    }
+
+    /** True if the server can list and edit ME Requesters (protocol 5 or later). */
+    @OnlyIn(Dist.CLIENT)
+    public static boolean serverHasRequesters() {
+        return serverProtocolAtLeast(5);
     }
 
     @OnlyIn(Dist.CLIENT)

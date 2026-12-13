@@ -146,6 +146,8 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     private EditBox searchBox;
     @Nullable
     private Button calcButton; // operators on a server with the Calculating screen
+    @Nullable
+    private Button requestersButton; // shown while an ME Requester is in range
     private Button cancelButton;
     private Button hideButton;
     private final List<Button> filterButtons = new ArrayList<>();
@@ -254,6 +256,19 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         cancelButton = addRenderableWidget(Button.builder(Component.literal("Cancel job"), b -> onCancelClicked())
                 .bounds(bx, by, 84, 16).build());
 
+        // Bottom right of the header, on the Elapsed line; hidden until the server says a requester is in range.
+        requestersButton = null;
+        if (Net.serverHasRequesters()) {
+            int w = jobW < 240 ? 28 : 68;
+            requestersButton = addRenderableWidget(Button.builder(Component.literal(jobW < 240 ? "Req" : "Requesters"),
+                            b -> minecraft.setScreen(new RequesterScreen(this, session)))
+                    .bounds(jobX + jobW - 4 - w, headerY + 38, w, 16)
+                    .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
+                            "The requests of the ME Requesters in range: see, change and add them.")))
+                    .build());
+            requestersButton.visible = RequesterState.inRange(menu) > 0;
+        }
+
         // Operators on a server with the Calculating screen get its button at the right of this row; the search box
         // gives way so it always fits.
         boolean calcShown = Net.serverHasCalc() && minecraft != null && minecraft.player != null
@@ -356,6 +371,31 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             cancelArmedUntilMs = now + CANCEL_CONFIRM_MS;
         }
         refreshButtons();
+    }
+
+    /** For the Requesters screen: selects the CPU that is crafting this item. False if none is. */
+    boolean selectJobOf(AEKey key, long batch) {
+        if (statusMenu == null) {
+            return false;
+        }
+        CraftingStatusMenu.CraftingCpuListEntry found = null;
+        for (CraftingStatusMenu.CraftingCpuListEntry e : statusMenu.cpuList.cpus()) {
+            GenericStack job = e.currentJob();
+            if (job != null && job.what().equals(key) && (found == null || job.amount() == batch)) {
+                found = e; // of several jobs for the item, prefer one of the request's batch size
+            }
+        }
+        if (found == null) {
+            return false;
+        }
+        cpuFilter = CpuFilter.ALL;
+        refreshFilterLabels();
+        cpuScroll.target = Math.max(0, cpuEntries().indexOf(found)) * CPU_ENTRY_H; // clamped when drawn
+        if (found.serial() != statusMenu.getSelectedCpuSerial()) {
+            session.selectingOtherCpu();
+        }
+        statusMenu.selectCpu(found.serial());
+        return true;
     }
 
     // ---------------------------------------------------------------- data helpers
@@ -582,6 +622,10 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
         }
         session.tick(nowMs);
         refreshButtons();
+        if (requestersButton != null) {
+            RequesterState.pollSummary(menu, nowMs);
+            requestersButton.visible = RequesterState.inRange(menu) > 0;
+        }
         refreshVisible();
         List<CraftingStatusMenu.CraftingCpuListEntry> cpus = cpuEntries();
         cpuScroll.update(dt, cpuMaxScroll(cpus.size()));
@@ -792,9 +836,22 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             eta = "ETA " + duration((long) (elapsedForEta / Math.max(1, done) * remaining));
         }
         String line = "Elapsed " + duration((long) elapsed) + "    " + eta;
-        gg.drawString(font, line, barX, headerY + 41, DIM, false);
+        // The line ends before the Requesters button when that is shown.
+        int lineEnd = requestersButton != null && requestersButton.visible ? requestersButton.getX() - 4
+                : Integer.MAX_VALUE;
+        String warning = "Can't store items!";
+        int warnX = barX + font.width(line) + 14;
+        int lineX = barX;
         if (menu.isCantStoreItems()) {
-            gg.drawString(font, "Can't store items!", barX + font.width(line) + 14, headerY + 41, RED, false);
+            // The warning is shown nowhere else: if both don't fit, it comes first and the times get what is left.
+            if (warnX + font.width(warning) > lineEnd) {
+                warnX = barX;
+                lineX = barX + font.width(warning) + 8;
+            }
+            gg.drawString(font, clip(warning, lineEnd - warnX), warnX, headerY + 41, RED, false);
+        }
+        if (lineX + font.width("...") < lineEnd) {
+            gg.drawString(font, clip(line, lineEnd - lineX), lineX, headerY + 41, DIM, false);
         }
     }
 

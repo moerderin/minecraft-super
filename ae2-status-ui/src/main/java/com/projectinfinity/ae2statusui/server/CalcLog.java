@@ -11,6 +11,7 @@ import com.mojang.logging.LogUtils;
 import com.projectinfinity.ae2statusui.logic.CalcBoard;
 import com.projectinfinity.ae2statusui.logic.CalcStats;
 import com.projectinfinity.ae2statusui.logic.MissingSeen;
+import com.projectinfinity.ae2statusui.logic.RequesterRules;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
@@ -37,6 +38,7 @@ public final class CalcLog {
     private static final ForgeConfigSpec.BooleanValue ENABLED;
     private static final ForgeConfigSpec.IntValue SUMMARY_SECONDS;
     private static final ForgeConfigSpec.IntValue SLOW_MS;
+    private static final ForgeConfigSpec.IntValue REQUESTER_RANGE;
 
     static {
         ForgeConfigSpec.Builder b = new ForgeConfigSpec.Builder();
@@ -46,6 +48,9 @@ public final class CalcLog {
                 .defineInRange("summarySeconds", 60, 10, 3600);
         SLOW_MS = b.comment("Also log each calculation that held up the server thread at least this many ms.")
                 .defineInRange("slowCalculationMs", 50, 0, 600_000);
+        REQUESTER_RANGE = b.comment("Blocks from the player within which an ME Requester is listed on the Requesters "
+                        + "screen. 0 = every requester on the network, in any dimension.")
+                .defineInRange("requesterRange", RequesterRules.DEFAULT_RANGE, 0, 100_000);
         SPEC = b.build();
     }
 
@@ -64,6 +69,11 @@ public final class CalcLog {
 
     public static boolean enabled() {
         return SPEC.isLoaded() && ENABLED.get();
+    }
+
+    /** The one setting that is not about the log: this is the mod's only config file. */
+    public static int requesterRange() {
+        return SPEC.isLoaded() ? REQUESTER_RANGE.get() : RequesterRules.DEFAULT_RANGE;
     }
 
     public static void building(Object requester, Object what, long amount) {

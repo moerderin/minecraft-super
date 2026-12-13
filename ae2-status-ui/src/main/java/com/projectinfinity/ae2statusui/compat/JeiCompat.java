@@ -2,14 +2,25 @@ package com.projectinfinity.ae2statusui.compat;
 
 import appeng.api.stacks.AEFluidKey;
 import appeng.api.stacks.AEItemKey;
+import appeng.api.integrations.jei.IngredientConverters;
 import appeng.api.stacks.AEKey;
+import appeng.api.stacks.GenericStack;
 import com.projectinfinity.ae2statusui.Ae2StatusUi;
+import com.projectinfinity.ae2statusui.client.RequesterScreen;
+import java.util.List;
 import mezz.jei.api.IModPlugin;
 import mezz.jei.api.JeiPlugin;
 import mezz.jei.api.constants.VanillaTypes;
 import mezz.jei.api.forge.ForgeTypes;
+import mezz.jei.api.gui.handlers.IGhostIngredientHandler;
+import mezz.jei.api.gui.handlers.IGuiProperties;
+import mezz.jei.api.ingredients.IIngredientType;
+import mezz.jei.api.ingredients.ITypedIngredient;
 import mezz.jei.api.recipe.RecipeIngredientRole;
+import mezz.jei.api.registration.IGuiHandlerRegistration;
 import mezz.jei.api.runtime.IJeiRuntime;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.renderer.Rect2i;
 import net.minecraft.resources.ResourceLocation;
 import org.jetbrains.annotations.Nullable;
 
@@ -35,6 +46,86 @@ public class JeiCompat implements IModPlugin {
     @Override
     public void onRuntimeUnavailable() {
         runtime = null;
+    }
+
+    /** The Requesters screen's add mode: JEI shows its list beside the panel and ingredients can be dragged in. */
+    @Override
+    public void registerGuiHandlers(IGuiHandlerRegistration registration) {
+        registration.addGuiScreenHandler(RequesterScreen.class,
+                screen -> screen.isAdding() ? new Panel(screen.panelArea(), screen.width, screen.height) : null);
+        registration.addGhostIngredientHandler(RequesterScreen.class, new IGhostIngredientHandler<>() {
+            @Override
+            public <I> List<Target<I>> getTargetsTyped(RequesterScreen screen, ITypedIngredient<I> ingredient,
+                                                       boolean doStart) {
+                if (!screen.isAdding() || toKey(ingredient.getType(), ingredient.getIngredient()) == null) {
+                    return List.of();
+                }
+                Rect2i area = screen.panelArea();
+                return List.of(new Target<I>() {
+                    @Override
+                    public Rect2i getArea() {
+                        return area;
+                    }
+
+                    @Override
+                    public void accept(I dropped) {
+                        AEKey key = toKey(ingredient.getType(), dropped);
+                        if (key != null) {
+                            screen.dropped(key);
+                        }
+                    }
+                });
+            }
+
+            @Override
+            public void onComplete() {
+            }
+        });
+    }
+
+    /** AE2's converters cover items and fluids, and addons register chemicals and more. */
+    @Nullable
+    private static <I> AEKey toKey(IIngredientType<I> type, I ingredient) {
+        var converter = IngredientConverters.getConverter(type);
+        GenericStack stack = converter != null ? converter.getStackFromIngredient(ingredient) : null;
+        return stack != null ? stack.what() : null;
+    }
+
+    private record Panel(Rect2i area, int screenWidth, int screenHeight) implements IGuiProperties {
+        @Override
+        public Class<? extends Screen> getScreenClass() {
+            return RequesterScreen.class;
+        }
+
+        @Override
+        public int getGuiLeft() {
+            return area.getX();
+        }
+
+        @Override
+        public int getGuiTop() {
+            return area.getY();
+        }
+
+        @Override
+        public int getGuiXSize() {
+            return area.getWidth();
+        }
+
+        @Override
+        public int getGuiYSize() {
+            return area.getHeight();
+        }
+
+        @Override
+        public int getScreenWidth() {
+            return screenWidth;
+        }
+
+        @Override
+        public int getScreenHeight() {
+            return screenHeight;
+        }
     }
 
     /** Opens JEI's recipe screen for recipes that output this key. Returns false if not possible. */

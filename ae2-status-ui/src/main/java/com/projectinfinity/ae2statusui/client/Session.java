@@ -88,6 +88,7 @@ public final class Session {
     static void reset() {
         current = null;
         HISTORY.clear();
+        RequesterState.logout();
     }
 
     /** Entry from AE2's synced CPU list for this serial, or null. */

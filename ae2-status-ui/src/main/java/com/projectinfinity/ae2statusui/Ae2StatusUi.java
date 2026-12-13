@@ -4,6 +4,7 @@ import com.projectinfinity.ae2statusui.net.Net;
 import com.projectinfinity.ae2statusui.server.CalcLog;
 import com.projectinfinity.ae2statusui.server.CalcTracker;
 import com.projectinfinity.ae2statusui.server.ProfileRecorder;
+import com.projectinfinity.ae2statusui.server.RequesterWatch;
 import com.projectinfinity.ae2statusui.server.ServerClocks;
 import net.minecraftforge.common.MinecraftForge;
 import net.minecraftforge.fml.ModLoadingContext;
@@ -18,7 +19,7 @@ public class Ae2StatusUi {
         // The screen lives on the client (Dist.CLIENT event subscribers in ClientEvents). The network channel is
         // registered on both sides; a server with this mod can additionally tell clients the crafting tree.
         Net.register();
-        // config/ae2statusui-common.toml: the "[AE2 calc]" server-time log (see CalcLog).
+        // config/ae2statusui-common.toml: the "[AE2 calc]" server-time log (see CalcLog) and requesterRange.
         ModLoadingContext.get().registerConfig(ModConfig.Type.COMMON, CalcLog.SPEC);
         MinecraftForge.EVENT_BUS.addListener(CalcLog::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(CalcTracker::onServerTick);
@@ -29,5 +30,7 @@ public class Ae2StatusUi {
         MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerTick);
         MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(ProfileRecorder::onServerStopped);
+        // What ME Requesters' calculations and job submits came to, for the Requesters screen (see RequesterWatch).
+        MinecraftForge.EVENT_BUS.addListener(RequesterWatch::onServerStopped);
     }
 }

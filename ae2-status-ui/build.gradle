@@ -70,6 +70,8 @@ dependencies {
     modCompileOnly "maven.modrinth:xr109llC:HNyEHPOp" // extendedae_plus-1.6.3.jar (Forge 1.20.1)
     // Optional: ExtendedAE highlight renderer (same red box as the provider highlight), guarded by ModList.
     modCompileOnly "curse.maven:extendedae-892005:8918777" // ExtendedAE-1.20-1.4.21-forge.jar (not on Modrinth)
+    // Optional: ME Requester block entity for the Requesters screen (guarded at runtime by ModList).
+    modCompileOnly "maven.modrinth:E6BFl96N:69N8Y7WD" // merequester-forge-1.20.1-1.2.1.jar
 
     annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
 

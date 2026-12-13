@@ -10,6 +10,7 @@ import com.projectinfinity.ae2statusui.logic.CalcBoard;
 import com.projectinfinity.ae2statusui.server.CalcLog;
 import com.projectinfinity.ae2statusui.server.CalcTracker;
 import com.projectinfinity.ae2statusui.server.ProbeAccess;
+import com.projectinfinity.ae2statusui.server.RequesterWatch;
 import it.unimi.dsi.fastutil.objects.Object2LongMap;
 import java.util.ArrayList;
 import java.util.List;
@@ -28,6 +29,7 @@ import org.spongepowered.asm.mixin.injection.callback.CallbackInfoReturnable;
  * network's whole inventory, on the caller's thread, normally the server thread; timed from
  * CraftingService.beginCraftingCalculation, see CraftingServiceMixin) plus every tick it waits in simulateFor.
  * logCraftingJob runs on AE2's calculator thread just before the calculation is marked done. Injections are optional (require = 0) and never throw.
+ * An ME Requester's calculations are also reported to {@link RequesterWatch}, for the Requesters screen.
  */
 @Mixin(value = CraftingCalculation.class, remap = false)
 public class CraftingCalculationMixin implements ProbeAccess {
@@ -71,6 +73,9 @@ public class CraftingCalculationMixin implements ProbeAccess {
     /** What the calculation is planning, for the screen; null if setting up failed. */
     @Unique
     private CalcProbe<AEKey> ae2statusui$probe;
+    /** The ME Requester this calculation is for; null for anyone else's. */
+    @Unique
+    private Object ae2statusui$requester;
 
     @Override
     public CalcProbe<AEKey> ae2statusui$probe() {
@@ -94,6 +99,11 @@ public class CraftingCalculationMixin implements ProbeAccess {
             }
         } catch (Throwable t) {
             ae2statusui$key = null;
+            CalcLog.failed(t);
+        }
+        try {
+            ae2statusui$requester = RequesterWatch.started(simRequester, output);
+        } catch (Throwable t) {
             CalcLog.failed(t);
         }
     }
@@ -158,6 +168,9 @@ public class CraftingCalculationMixin implements ProbeAccess {
                 List<CalcBoard.Missing<AEKey>> missing = ae2statusui$missing;
                 CalcTracker.finished(ae2statusui$id, result, !ae2statusui$planned,
                         missing != null ? missing : List.of());
+                if (ae2statusui$requester != null) {
+                    RequesterWatch.finished(ae2statusui$requester, output, ae2statusui$planned, missing);
+                }
                 if (ae2statusui$log) {
                     CalcLog.finished(output.getId().toString(), requestedAmount, ae2statusui$source,
                             ae2statusui$key, ae2statusui$serverNanos, now - ae2statusui$start, ae2statusui$ticks,
