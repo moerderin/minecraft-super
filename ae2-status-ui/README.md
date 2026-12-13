@@ -69,6 +69,7 @@ AE2 plans a craft on its own thread, but the server thread waits for that thread
 Server time is the time spent building a calculation (AE2 snapshots the network's inventory on the server thread) plus every tick the server thread waits for it.
 
 - **Every 60 seconds**, if any calculation ran: how long the server thread spent on calculations in total, and the 10 item-and-source pairs that cost the most, with how many were started and finished and how the last one ended (a plan, missing items, or still running).
+- **What a failed calculation was missing** (0.7.1 or later), however quick it was: each missing item with its amount and NBT, the 10 largest. The same failure is named again only after 10 minutes, because a requester plans it many times a minute.
 - **Each calculation that held up the server thread for 50 ms or more**: the item, amount, who asked (a player, or the block and its position, plus the part and side for a bus or panel) and how it ended.
 
 Settings are in `config/ae2statusui-common.toml`: `logCalculations` (on by default), `summarySeconds` and `slowCalculationMs`.

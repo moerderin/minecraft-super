@@ -162,6 +162,9 @@ public class CraftingCalculationMixin implements ProbeAccess {
                     CalcLog.finished(output.getId().toString(), requestedAmount, ae2statusui$source,
                             ae2statusui$key, ae2statusui$serverNanos, now - ae2statusui$start, ae2statusui$ticks,
                             result);
+                    if (missing != null) {
+                        CalcLog.missing(output, requestedAmount, ae2statusui$source, missing);
+                    }
                 }
             }
         } catch (Throwable t) {
