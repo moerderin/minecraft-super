@@ -44,6 +44,7 @@ public final class Net {
     private static final long MIN_CALC_GAP_MS = 250;
     private static final Map<ServerPlayer, Long> LAST_REQUEST = new WeakHashMap<>();
     private static final Map<ServerPlayer, Long> LAST_CALC_REQUEST = new WeakHashMap<>();
+    private static final Map<ServerPlayer, Long> LAST_CALC_CANCEL_REPLY = new WeakHashMap<>();
     private static final Map<ServerPlayer, Long> LAST_LOCATE = new WeakHashMap<>();
     private static final long MIN_CLOCK_GAP_MS = 500;
     private static final Map<ServerPlayer, Long> LAST_CLOCK = new WeakHashMap<>();
@@ -98,9 +99,7 @@ public final class Net {
                             return;
                         }
                         LAST_CALC_REQUEST.put(player, now);
-                        CalcListReply reply = CalcTracker.allowed(player) ? CalcTracker.snapshot()
-                                : CalcListReply.denied();
-                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), reply);
+                        CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), CalcTracker.snapshot());
                     });
                     ctx.get().setPacketHandled(true);
                 }, Optional.of(NetworkDirection.PLAY_TO_SERVER));
@@ -114,13 +113,15 @@ public final class Net {
                 if (player == null) {
                     return;
                 }
-                CalcListReply reply;
-                if (CalcTracker.allowed(player)) {
-                    String message = CalcTracker.cancel(player, msg.id());
-                    reply = CalcTracker.snapshot().withMessage(message);
-                } else {
-                    reply = CalcListReply.denied();
+                String message = CalcTracker.cancel(player, msg.id());
+                // The cancel always runs; only the large reply is limited. The screen's next poll catches up.
+                long now = System.currentTimeMillis();
+                Long last = LAST_CALC_CANCEL_REPLY.get(player);
+                if (last != null && now - last < MIN_CALC_GAP_MS) {
+                    return;
                 }
+                LAST_CALC_CANCEL_REPLY.put(player, now);
+                CalcListReply reply = CalcTracker.snapshot().withMessage(message);
                 CHANNEL.send(PacketDistributor.PLAYER.with(() -> player), reply);
             });
             ctx.get().setPacketHandled(true);

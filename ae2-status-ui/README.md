@@ -90,9 +90,9 @@ With OmniSequence Transfinite installed, a large job on an Advanced AE quantum c
 
 A row with crafts still to send, and nothing out in a machine, says what is in the way instead of "Waiting to push" (once it has not changed for 10 seconds): Waiting for / Missing an ingredient, Machine busy, Machine not empty (blocking mode), Machine won't take it, Machine full (part sent), Locked, No machine at provider, Provider offline, No pattern provider, Can't check this provider, or Ready, not sent yet. Machine full (part sent) also shows on a row that is already out in a machine, when the provider is still holding the part that did not fit. Hold Shift over the row for details and the machine's position. The stall banner names the rows that are blocking the rest. AE2's pattern providers (including ExtendedAE's) and Advanced AE's are checked against the machine, including ExtendedAE Plus's advanced blocking. For any other kind of provider only locked, busy and missing ingredients can be told apart.
 
-### Calculating screen (server operators)
+### Calculating screen
 
-With this mod (0.4.0 or later) on both the server and the client, operators get a **Calculating** button in the Crafting Status screen, at the right end of the search row. It opens a list of every AE2 crafting calculation on the server, whoever started it. Esc or **Back** returns to Crafting Status.
+With this mod (0.4.0 or later) on both the server and the client, there is a **Calculating** button in the Crafting Status screen, at the right end of the search row. It opens a list of every AE2 crafting calculation on the server, whoever started it. Esc or **Back** returns to Crafting Status.
 
 - The header shows how much of the server thread went to calculations in the last 60 seconds.
 - **Running**: each calculation's item and amount, how long it has run, how much server time it has held up, and who asked (a player, or a block and its position).
@@ -103,7 +103,7 @@ With this mod (0.4.0 or later) on both the server and the client, operators get 
 
   An item with two or more patterns is planned one craft at a time, so one with thousands of crafts tried usually explains a calculation that runs for minutes. Fix it by removing the extra pattern, or by keeping that item in stock.
 - **Cancel** (click twice) stops a running calculation, as AE2 does when you close the craft confirmation screen. An ME Requester plans its request again within a second unless you turn that request off.
-- Only operators (permission level 2) see the button. The server checks again on every request.
+- Every player can open it and cancel any calculation (0.8.4 or later on both sides). Before 0.8.4 it was for operators (permission level 2) only.
 
 ### Requesters screen (0.8.0 or later on both sides)
 

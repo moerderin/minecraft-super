@@ -18,8 +18,7 @@ import org.slf4j.Logger;
 
 /**
  * Every AE2 crafting calculation running on this server, and the ones that ended recently, for the Calculating
- * screen; and cancelling one. Fed by CraftingCalculationMixin. Only operators may read or cancel (see
- * {@link #allowed}).
+ * screen; and cancelling one. Fed by CraftingCalculationMixin. Every player may read and cancel.
  * <p>
  * Cancelling interrupts the thread running the calculation, never its Future: AE2's interfaces and export buses
  * (MultiCraftingTracker) call get() on a done Future and crash the server on the CancellationException a
@@ -34,8 +33,6 @@ import org.slf4j.Logger;
  */
 public final class CalcTracker {
     private static final Logger LOGGER = LogUtils.getLogger();
-    /** Permission level needed to see and cancel calculations: 2, the level of /op's game-master commands. */
-    public static final int PERMISSION = 2;
     /** Ticks a calculation may wait, after run() returned, for the server thread to take its last step. */
     private static final long DONE_GRACE_TICKS = 200;
     /** Ticks after which a calculation built but never run is forgotten (it is rebuilt if it starts later). */
@@ -72,10 +69,6 @@ public final class CalcTracker {
     }
 
     private CalcTracker() {
-    }
-
-    public static boolean allowed(ServerPlayer player) {
-        return player.hasPermissions(PERMISSION);
     }
 
     /** A new calculation (from its constructor). Returns its id. */

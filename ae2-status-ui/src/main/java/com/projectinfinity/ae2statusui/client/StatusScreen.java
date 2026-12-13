@@ -145,7 +145,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
     // widgets
     private EditBox searchBox;
     @Nullable
-    private Button calcButton; // operators on a server with the Calculating screen
+    private Button calcButton; // on a server with the Calculating screen
     @Nullable
     private Button requestersButton; // shown while an ME Requester is in range
     private Button cancelButton;
@@ -269,10 +269,9 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
             requestersButton.visible = RequesterState.inRange(menu) > 0;
         }
 
-        // Operators on a server with the Calculating screen get its button at the right of this row; the search box
-        // gives way so it always fits.
-        boolean calcShown = Net.serverHasCalc() && minecraft != null && minecraft.player != null
-                && minecraft.player.hasPermissions(2);
+        // On a server with the Calculating screen, its button goes at the right of this row; the search box gives
+        // way so it always fits.
+        boolean calcShown = Net.serverHasCalc() && minecraft != null;
         int calcX = jobX + jobW - 4 - 72;
         int searchW = Math.min(200, jobW / 2);
         if (calcShown) {
@@ -300,7 +299,7 @@ public class StatusScreen extends Screen implements MenuAccess<CraftingCPUMenu> 
                             b -> minecraft.setScreen(new CalcScreen(this, session)))
                     .bounds(calcX, toolY, 72, 18)
                     .tooltip(net.minecraft.client.gui.components.Tooltip.create(Component.literal(
-                            "Operators: every AE2 crafting calculation on the server, what failed and why, "
+                            "Every AE2 crafting calculation on the server, what failed and why, "
                                     + "and Cancel.")))
                     .build());
         }

@@ -59,7 +59,8 @@ class CalcListReplyTest {
 
     @Test
     void deniedIsEmpty() {
-        CalcListReply back = roundTrip(CalcListReply.denied());
+        // A server before 0.8.4 answers a player who is not an operator like this.
+        CalcListReply back = roundTrip(new CalcListReply(false, 0, List.of(), List.of(), "", 0, List.of()));
         assertEquals(false, back.allowed());
         assertTrue(back.running().isEmpty() && back.done().isEmpty());
     }

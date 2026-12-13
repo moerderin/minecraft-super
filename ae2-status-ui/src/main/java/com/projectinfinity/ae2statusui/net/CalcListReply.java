@@ -8,8 +8,9 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Server to client: the AE2 crafting calculations running on the server and the ones that ended recently. Times
- * are ages measured on the server, so the two clocks don't need to agree. {@code allowed} is false for a player
- * who may not see them (not an operator); the lists are then empty. {@code message} answers a cancel ("" if none).
+ * are ages measured on the server, so the two clocks don't need to agree. {@code allowed} is false only from a
+ * server before 0.8.4, to a player who is not an operator; the lists are then empty. {@code message} answers a
+ * cancel ("" if none).
  * {@code runningTotal} counts every running calculation, including those not sent. {@code probes} says what each
  * running calculation is planning (by id; a server before 0.5.0 sends none).
  * Only add fields at the end, so that older and newer versions keep understanding each other.
@@ -37,10 +38,6 @@ public record CalcListReply(boolean allowed, double recentShare, List<Running> r
 
     /** What running calculation {@code id} is doing; see CalcProbe.View. */
     public record Probe(long id, int attempt, long attemptAmount, boolean listingMissing, long steps, List<Hot> hot) {
-    }
-
-    public static CalcListReply denied() {
-        return new CalcListReply(false, 0, List.of(), List.of(), "", 0, List.of());
     }
 
     @Nullable

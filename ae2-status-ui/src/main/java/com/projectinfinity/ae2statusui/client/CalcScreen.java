@@ -18,7 +18,7 @@ import org.jetbrains.annotations.Nullable;
 
 /**
  * Admin view of every AE2 crafting calculation on the server: the ones running, the ones that ended in the last
- * while (and why they failed), and a Cancel for each running one. Operators only; the server checks too.
+ * while (and why they failed), and a Cancel for each running one. Open to every player.
  * Opened from the Crafting Status screen, which stays open behind it: Esc or Back returns there.
  */
 public class CalcScreen extends Screen {
