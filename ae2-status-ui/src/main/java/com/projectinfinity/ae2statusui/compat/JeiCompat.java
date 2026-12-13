@@ -48,16 +48,16 @@ public class JeiCompat implements IModPlugin {
         runtime = null;
     }
 
-    /** The Requesters screen's add mode: JEI shows its list beside the panel and ingredients can be dragged in. */
+    /** The Requesters screen: JEI shows its lists beside the panel and ingredients can be dragged onto it. */
     @Override
     public void registerGuiHandlers(IGuiHandlerRegistration registration) {
         registration.addGuiScreenHandler(RequesterScreen.class,
-                screen -> screen.isAdding() ? new Panel(screen.panelArea(), screen.width, screen.height) : null);
+                screen -> new Panel(screen.panelArea(), screen.width, screen.height));
         registration.addGhostIngredientHandler(RequesterScreen.class, new IGhostIngredientHandler<>() {
             @Override
             public <I> List<Target<I>> getTargetsTyped(RequesterScreen screen, ITypedIngredient<I> ingredient,
                                                        boolean doStart) {
-                if (!screen.isAdding() || toKey(ingredient.getType(), ingredient.getIngredient()) == null) {
+                if (toKey(ingredient.getType(), ingredient.getIngredient()) == null) {
                     return List.of();
                 }
                 Rect2i area = screen.panelArea();

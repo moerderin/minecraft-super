@@ -37,7 +37,7 @@ import org.lwjgl.glfw.GLFW;
 
 /**
  * Every request of the ME Requesters in range, as one A to Z list: on/off, keep, batch and status, edited in place
- * or in bulk, and added by dragging from JEI. Opened from the Crafting Status screen, which stays open behind it.
+ * or in bulk. JEI's lists stay at both sides, and an ingredient dragged onto the panel starts a new one. Opened from the Crafting Status screen, which stays open behind it.
  * Nothing is sent without a click or Enter; the server checks every edit again.
  */
 public class RequesterScreen extends Screen {
@@ -54,7 +54,8 @@ public class RequesterScreen extends Screen {
 
     private static final int MARGIN = 8;
     private static final int MAX_W = 460;
-    private static final int NARROW_W = 360; // below this: no Stock column, a status dot, one filter button
+    private static final int NARROW_W = 390; // below this: no Stock column, a status dot, one filter button
+    private static final int JEI_SIDE = 50; // JEI 15.56 hides a list with less than this beside the panel
     private static final long CONFIRM_MS = 4000;
     private static final int[] CHIP_W = {48, 80, 76, 50}; // All, Problems, Crafting, Off
 
@@ -86,8 +87,7 @@ public class RequesterScreen extends Screen {
     private Op editOp = Op.SET_KEEP;
     private String editText = "";
 
-    // add mode
-    private boolean adding;
+    // the request being added: what was dropped, until Enter or Cancel
     @Nullable
     private AEKey addKey;
     private boolean addDuplicateOk;
@@ -108,7 +108,6 @@ public class RequesterScreen extends Screen {
     private EditBox bulkBatch;
     private EditBox addKeep;
     private EditBox addBatch;
-    private Button addButton;
     private Button backButton;
     private final Button[] chips = new Button[4];
     private Button cycleButton;
@@ -162,10 +161,6 @@ public class RequesterScreen extends Screen {
             RequesterState.scroll = 0;
             refilter();
         });
-        addButton = button("+ Add", b -> startAdd());
-        addButton.setTooltip(Tooltip.create(Component.literal(jeiAvailable
-                ? "Add a request: drag an item, fluid or chemical from JEI."
-                : "Adding a request needs JEI.")));
         backButton = button("Back", b -> onClose());
         backButton.setTooltip(Tooltip.create(Component.literal("Back to Crafting Status (Esc).")));
         for (RequesterView.Filter f : RequesterView.Filter.values()) {
@@ -215,11 +210,11 @@ public class RequesterScreen extends Screen {
     /** Positions everything for the current size and mode. */
     private void layout() {
         pw = Math.min(width - 2 * MARGIN, MAX_W);
-        px = (width - pw) / 2;
-        if (adding) { // to the left, so that JEI's list fits on the right
-            pw = Math.min(MAX_W, width - 2 * MARGIN - Mth.clamp(width * 35 / 100, 112, 220));
-            px = MARGIN;
+        if (jeiAvailable) { // centred, with room for JEI's lists at both sides
+            int side = Mth.clamp(width * 18 / 100, 80, 160);
+            pw = Math.min(pw, Math.max(width - 2 * side, Math.min(250, width - 2 * JEI_SIDE)));
         }
+        px = (width - pw) / 2;
         py = MARGIN;
         ph = height - 2 * MARGIN;
         narrow = pw < NARROW_W;
@@ -227,6 +222,7 @@ public class RequesterScreen extends Screen {
         if (selected.isEmpty()) {
             blankBulk(); // also when a filter or a new snapshot emptied it
         }
+        boolean adding = addKey != null;
         boolean bulk = !adding && !selected.isEmpty();
         listTop = py + 56;
         listBottom = py + ph - 14 - (adding || bulk ? 40 : 0);
@@ -242,8 +238,6 @@ public class RequesterScreen extends Screen {
 
         int top = py + 4;
         place(backButton, true, px + pw - 4 - 40, top, 40);
-        place(addButton, true, px + pw - 4 - 40 - 4 - 48, top, 48);
-        addButton.active = jeiAvailable && !adding;
 
         int second = py + 23;
         int chipsW = narrow ? 92 : CHIP_W[0] + CHIP_W[1] + CHIP_W[2] + CHIP_W[3] + 9;
@@ -267,8 +261,8 @@ public class RequesterScreen extends Screen {
         place(applyButton, bulk, px + 110, rowB, 76);
 
         place(cancelAddButton, adding, r - 46, footY, 46);
-        place(addKeep, adding && addKey != null, px + 4, rowB, 56);
-        place(addBatch, adding && addKey != null, px + 63, rowB, 56);
+        place(addKeep, adding, px + 4, rowB, 56);
+        place(addBatch, adding, px + 63, rowB, 56);
 
         int editRow = editId == null ? -1 : indexOf(editId);
         if (editRow < 0) {
@@ -587,41 +581,26 @@ public class RequesterScreen extends Screen {
 
     // ---------------------------------------------------------------- add (also called by JeiCompat)
 
-    private void startAdd() {
-        stopEdit();
-        clearSelection();
-        adding = true;
-        addKey = null;
-    }
-
     private void endAdd() {
-        adding = false;
         addKey = null;
         addDuplicateOk = false;
         addKeep.setValue("");
         addBatch.setValue("");
     }
 
-    /** True while the screen takes a dragged ingredient, and so while JEI should show its list. */
-    public boolean isAdding() {
-        return adding;
-    }
-
-    /** The panel, for JEI: its list goes outside this, and a drag can be dropped anywhere on it. */
+    /** The panel, for JEI: its lists go outside this, and a drag can be dropped anywhere on it. */
     public Rect2i panelArea() {
         return new Rect2i(px, py, pw, ph);
     }
 
     /** An ingredient was dropped on the panel. Nothing is sent until Enter. */
     public void dropped(AEKey key) {
-        if (!adding) {
-            return;
-        }
         if (!RequesterState.fits(key)) {
             RequesterState.say("That item's data is too large to request.", true);
             return;
         }
         stopEdit();
+        clearSelection();
         addKey = key;
         addDuplicateOk = false;
         layout();
@@ -773,7 +752,7 @@ public class RequesterScreen extends Screen {
     }
 
     private void renderHeader(GuiGraphics gg) {
-        int room = addButton.getX() - 6 - (px + 6);
+        int room = backButton.getX() - 6 - (px + 6);
         gg.drawString(font, "Requesters", px + 6, py + 8, TEXT, false);
         if (list != null) {
             String summary = list.truncated() ? "List too large, showing the first " + list.rows().size()
@@ -798,7 +777,7 @@ public class RequesterScreen extends Screen {
     private void renderList(GuiGraphics gg, int mx, int my, long now) {
         String empty = list == null ? "Waiting for the server..."
                 : list.inRange() == 0 ? "No requesters on this network"
-                : view.all().isEmpty() ? "No requests yet"
+                : view.all().isEmpty() ? (jeiAvailable ? "No requests yet: drag one here from JEI" : "No requests yet")
                 : shown.isEmpty() ? "Nothing matches" : null;
         if (empty != null) {
             gg.drawString(font, clip(empty, pw - 16), px + 8, listTop + 6, GREY, false);
@@ -881,15 +860,11 @@ public class RequesterScreen extends Screen {
     }
 
     private void renderFooter(GuiGraphics gg, long now) {
-        if (adding) {
+        if (addKey != null) {
             int room = cancelAddButton.getX() - 6 - (px + 6);
-            if (addKey == null) {
-                gg.drawString(font, clip("Drag an item from JEI here", room), px + 6, footY + 4, AMBER, false);
-            } else {
-                AEKeyRendering.drawInGui(Minecraft.getInstance(), gg, px + 6, footY, addKey);
-                gg.drawString(font, clip("New: " + nameOf(addKey), room - 20), px + 26, footY + 4, TEXT, false);
-                gg.drawString(font, clip("Enter = add", pw - 127), px + 123, footY + 24, DIM, false);
-            }
+            AEKeyRendering.drawInGui(Minecraft.getInstance(), gg, px + 6, footY, addKey);
+            gg.drawString(font, clip("New: " + nameOf(addKey), room - 20), px + 26, footY + 4, TEXT, false);
+            gg.drawString(font, clip("Enter = add", pw - 127), px + 123, footY + 24, DIM, false);
         } else if (!selected.isEmpty()) {
             int room = onButton.getX() - 4 - (px + 6);
             String text = selected.size() + " selected";
@@ -911,7 +886,7 @@ public class RequesterScreen extends Screen {
             gg.drawString(font, clip(message, room), px + 6, y, RequesterState.messageBad() ? AMBER : GREEN, false);
         } else {
             String hint = onlyKey != null ? "Esc shows all rows again."
-                    : "Click a name to select. Shift = range, Ctrl = add.";
+                    : (jeiAvailable ? "Drag from JEI to add. " : "") + "Click a name to select. Shift/Ctrl = more.";
             gg.drawString(font, clip(hint, room), px + 6, y, GREY, false);
         }
     }
@@ -1059,7 +1034,8 @@ public class RequesterScreen extends Screen {
             onlyKey = e.key();
             RequesterState.scroll = 0;
             refilter();
-        } else if (!adding && mx < nameRight + (narrow ? 0 : 44)) {
+        } else if (mx < nameRight + (narrow ? 0 : 44)) {
+            endAdd(); // selecting rows puts the unsent new request away
             clickSelect(i);
         }
         return true;
@@ -1094,7 +1070,7 @@ public class RequesterScreen extends Screen {
     private void escape() {
         if (editId != null) {
             stopEdit();
-        } else if (adding) {
+        } else if (addKey != null) {
             endAdd();
         } else if (getFocused() instanceof EditBox) {
             setFocused(null);
@@ -1143,7 +1119,8 @@ public class RequesterScreen extends Screen {
             typing.keyPressed(keyCode, scanCode, modifiers);
             return true;
         }
-        if (isSelectAll(keyCode) && !adding) {
+        if (isSelectAll(keyCode)) {
+            endAdd();
             disarm();
             shown.forEach(e -> select(e.id()));
         } else if (keyCode == GLFW.GLFW_KEY_SPACE && !selected.isEmpty()) {
