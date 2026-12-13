@@ -26,7 +26,7 @@ commit eae9ebbc). Built with `./gradlew build`.
 ## Status
 
 - Compiles. Compared entry by entry with the two jars it replaces: nothing missing.
-- **Not yet tested in game.**
+- Tested in game on a dedicated server: JEI middle-click orders an emitter-only item. The rest is not yet tested in game.
 
 ## Install
 
