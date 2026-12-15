@@ -46,6 +46,10 @@ public class CalcScreen extends Screen {
     private final StatusScreen parent;
     private final Session session;
     private boolean failedOnly;
+    /** While paused the list shows this snapshot and asks the server for nothing, so it can be read. */
+    private boolean paused;
+    @Nullable
+    private CalcListReply frozen;
     private double scroll;
     private long armedId = -1;
     private long armedUntilMs;
@@ -95,6 +99,20 @@ public class CalcScreen extends Screen {
                 .bounds(bx, m + 4, 96, 16)
                 .tooltip(Tooltip.create(Component.literal("Show only the ended calculations that failed.")))
                 .build());
+        bx -= 4 + 64;
+        addRenderableWidget(Button.builder(pauseLabel(), b -> {
+                    paused = !paused;
+                    frozen = paused ? CalcState.last() : null;
+                    b.setMessage(pauseLabel());
+                })
+                .bounds(bx, m + 4, 64, 16)
+                .tooltip(Tooltip.create(Component.literal("Stop the list updating so you can read it. "
+                        + "Press again to carry on.")))
+                .build());
+    }
+
+    private Component pauseLabel() {
+        return Component.literal(paused ? "Resume" : "Pause");
     }
 
     private Component failedLabel() {
@@ -216,8 +234,10 @@ public class CalcScreen extends Screen {
     public void render(GuiGraphics gg, int mouseX, int mouseY, float partialTick) {
         long now = System.currentTimeMillis();
         session.tick(now); // keep the status screen's history going while it is hidden
-        CalcState.poll(now);
-        CalcListReply reply = CalcState.last();
+        if (!paused) {
+            CalcState.poll(now);
+        }
+        CalcListReply reply = paused ? frozen : CalcState.last();
 
         renderBackground(gg);
         gg.fill(0, 0, width, height, BG);
@@ -254,16 +274,16 @@ public class CalcScreen extends Screen {
         int x = 8;
         int y = 8;
         panel(gg, x, y, width - 16, HEADER_H);
-        gg.drawString(font, clip("AE2 crafting calculations on this server", width - 16 - 190), x + 6, y + 6, TEXT,
+        gg.drawString(font, clip("AE2 crafting calculations on this server", width - 16 - 258), x + 6, y + 6, TEXT,
                 false);
         if (reply != null && reply.allowed()) {
             double pct = reply.recentShare() * 100;
             int colour = pct < 5 ? GREEN : pct < 20 ? AMBER : RED;
             String share = String.format("Server thread on calculations: %.1f%% of the last 60 s", pct);
             gg.drawString(font, share, x + 6, y + 19, colour, false);
-            String stale = CalcState.ageMs(now) > 5000 ? "  (no answer for " + duration(CalcState.ageMs(now)) + ")"
-                    : "";
-            gg.drawString(font, stale, x + 6 + font.width(share), y + 19, RED, false);
+            String stale = paused ? "  (paused: Resume to update)"
+                    : CalcState.ageMs(now) > 5000 ? "  (no answer for " + duration(CalcState.ageMs(now)) + ")" : "";
+            gg.drawString(font, stale, x + 6 + font.width(share), y + 19, paused ? AMBER : RED, false);
         }
         String message = CalcState.message(now);
         if (!message.isEmpty()) {

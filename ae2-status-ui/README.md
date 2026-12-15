@@ -103,6 +103,7 @@ With this mod (0.4.0 or later) on both the server and the client, there is a **C
 
   An item with two or more patterns is planned one craft at a time, so one with thousands of crafts tried usually explains a calculation that runs for minutes. Fix it by removing the extra pattern, or by keeping that item in stock.
 - **Cancel** (click twice) stops a running calculation, as AE2 does when you close the craft confirmation screen. An ME Requester plans its request again within a second unless you turn that request off.
+- **Pause** (0.8.5 or later, client only) freezes the list on what it shows now and stops asking the server, so you can read it and hover for missing items. **Resume** carries on.
 - Every player can open it and cancel any calculation (0.8.4 or later on both sides). Before 0.8.4 it was for operators (permission level 2) only.
 
 ### Requesters screen (0.8.0 or later on both sides)
