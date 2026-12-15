@@ -230,7 +230,7 @@ index 00000000..1e28d43a
 +    }
 +}
 diff --git a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
-index 86c52df5..d64687c4 100644
+index 86c52df5..24a4cfd5 100644
 --- a/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
 +++ b/src/main/java/com/extendedae_plus/mixin/extendedae/client/gui/GuiExPatternTerminalMixin.java
 @@ -5,6 +5,7 @@ import appeng.api.implementations.blockentities.PatternContainerGroup;
@@ -321,7 +321,7 @@ index 86c52df5..d64687c4 100644
          // 设置按钮提示文本
          this.eap$toggleSlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.toggle_slots")));
          this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(Component.translatable("gui.expatternprovider.merge_empty_slots")));
-@@ -238,6 +271,163 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+@@ -238,6 +271,172 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
          // 添加到左侧工具栏
          this.addToLeftToolbar(this.eap$toggleSlotsButton);
          this.addToLeftToolbar(this.eap$mergeEmptySlotsButton);
@@ -397,6 +397,15 @@ index 86c52df5..d64687c4 100644
 +                }
 +                if (match) {
 +                    hits.add(k);
++                }
++            }
++            if (!hits.isEmpty()) {
++                // trailing empty slot so a new pattern can be dropped into this provider
++                for (int k = 0; k < inv.size(); k++) {
++                    if (inv.getStackInSlot(k).isEmpty()) {
++                        hits.add(k);
++                        break;
++                    }
 +                }
 +            }
 +            int newStart = newRows.size();
@@ -485,7 +494,7 @@ index 86c52df5..d64687c4 100644
      }
  
      @Inject(method = "refreshList", at = @At("HEAD"), remap = false)
-@@ -254,6 +444,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+@@ -254,6 +453,10 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
              );
              this.eap$mergeEmptySlotsButton.setTooltip(Tooltip.create(tooltip));
          }
@@ -496,7 +505,7 @@ index 86c52df5..d64687c4 100644
          // 清理并标记需要重建 UI 按钮（但不在此处做重建）
          this.openUIButtons.values().forEach(this::removeWidget);
          this.openUIButtons.clear();
-@@ -266,6 +460,16 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+@@ -266,6 +469,16 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
       */
      @Inject(method = "refreshList", at = @At("TAIL"), remap = false)
      private void onRefreshListEnd(CallbackInfo ci) {
@@ -513,7 +522,7 @@ index 86c52df5..d64687c4 100644
          if (!this.eap$showSlots || this.eap$mergeEmptySlots) {
              try {
                  HashMap<Integer, HighlightButton> newHighlightBtns = new HashMap<>();
-@@ -368,6 +572,9 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
+@@ -368,6 +581,9 @@ public abstract class GuiExPatternTerminalMixin extends AEBaseScreen<AEBaseMenu>
       */
      @Inject(method = "drawFG", at = @At("TAIL"), remap = false)
      private void eap$afterDrawFG(GuiGraphics guiGraphics, int offsetX, int offsetY, int mouseX, int mouseY, CallbackInfo ci) {

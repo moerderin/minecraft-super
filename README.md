@@ -34,7 +34,7 @@ The repo is public, so reading it needs no GitHub account. Only people who push 
 | `patches/appliedenhancements` | `appliedenhancements` | 1.1.2 | Client | `4917fd0be4cc7152f45cc5f0e076fe372b0e9f551fb7ed92d44248fe99c98228` | Client fix for the AE2 Crafting Tree crash with Applied Enhancements 1.1.2 (jar plus notes) |
 | `patches/ae2wtlib` | `ae2wtlib` | 15.3.3-forge | CLIENT ONLY | `7971d2c81c6df120647c1900adcb75d9aca0972f878aed6eccd63317c8fb9800` | Terminal tabs and JEI "+" for the wireless terminal (jar, source patch, notes) |
 | `patches/ae2wtlib` | `ae2wtlib` | 15.3.3-forge | **SERVER ONLY** | `963a84574d2cd03e72932323f59e0a65b355224304338c6a74dbe549dac5d320` | Restock no longer trims stacks put on Crazy AE2 Addons research pedestals (jar, patcher source, notes). Not tested in game |
-| `patches/extendedae_plus` | `extendedae_plus` | 1.6.3 | Client and server | `a87ad808507903ae149ab6116956150cf1f27adbcbc090641d3f1498c8bdcb68` | Pattern search filter, Super Assembler reload fix, JEI middle-click for level-emitter items (jar, source patch, notes). Middle-click order verified in game |
+| `patches/extendedae_plus` | `extendedae_plus` | 1.6.3 | Client and server | `96309a3dd41730784014340e091e992cdc747dd4aea80fca26dc853f8597cbc0` | Pattern search filter (the "only matching" view keeps one empty slot per machine, client only, not yet tested in game), Super Assembler reload fix, JEI middle-click for level-emitter items (jar, source patch, notes). Middle-click order verified in game |
 
 ## Ready-to-install jars (`releases/`)
 
